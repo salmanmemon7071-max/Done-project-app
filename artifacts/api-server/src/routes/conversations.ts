@@ -1,0 +1,97 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import { conversationsTable, contactsTable, usersTable, ownershipTable } from "@workspace/db";
+import { eq, desc, like, and, or, gt } from "drizzle-orm";
+import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+
+const router = Router();
+
+async function formatConversation(c: typeof conversationsTable.$inferSelect) {
+  let contactName = null;
+  if (c.contactId) {
+    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, c.contactId)).limit(1);
+    contactName = contact?.name ?? null;
+  }
+  let assignedAgent = null;
+  if (c.assignedAgentId) {
+    const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, c.assignedAgentId)).limit(1);
+    if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
+  }
+  return {
+    id: c.id, contactPhone: c.contactPhone, contactName, contactId: c.contactId,
+    assignedAgentId: c.assignedAgentId, assignedAgent, phoneNumberId: c.phoneNumberId,
+    fromNumber: c.fromNumber, lastMessage: c.lastMessage,
+    lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+    unreadCount: c.unreadCount, isRead: c.isRead, isBlocked: c.isBlocked,
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
+  const { filter, search } = req.query;
+  const isAdmin = req.user!.role === "admin";
+  const userId = req.user!.id;
+
+  let convs = await db.select().from(conversationsTable).orderBy(desc(conversationsTable.lastMessageAt));
+
+  if (!isAdmin) {
+    convs = convs.filter(c => c.assignedAgentId === userId || c.assignedAgentId === null);
+  }
+
+  if (filter === "unread") {
+    convs = convs.filter(c => !c.isRead);
+  } else if (filter === "assigned_to_me") {
+    convs = convs.filter(c => c.assignedAgentId === userId);
+  } else if (filter === "recent") {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    convs = convs.filter(c => c.lastMessageAt && c.lastMessageAt > cutoff);
+  }
+
+  if (search) {
+    const s = (search as string).toLowerCase();
+    convs = convs.filter(c =>
+      c.contactPhone.includes(s) || (c.lastMessage || "").toLowerCase().includes(s)
+    );
+  }
+
+  res.json(await Promise.all(convs.map(formatConversation)));
+});
+
+router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
+  const { contactPhone, fromNumber } = req.body;
+  if (!contactPhone) { res.status(400).json({ error: "contactPhone required" }); return; }
+
+  const existing = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.contactPhone, contactPhone)).limit(1);
+  if (existing[0]) {
+    res.json(await formatConversation(existing[0]));
+    return;
+  }
+
+  // Find or create contact
+  let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, contactPhone)).limit(1))[0];
+  if (!contact) {
+    [contact] = await db.insert(contactsTable).values({ phone: contactPhone }).returning();
+  }
+
+  const [conv] = await db.insert(conversationsTable).values({
+    contactPhone, contactId: contact.id, fromNumber: fromNumber || null,
+    assignedAgentId: req.user!.id,
+  }).returning();
+  res.json(await formatConversation(conv));
+});
+
+router.get("/conversations/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(await formatConversation(conv));
+});
+
+router.post("/conversations/:id/read", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id);
+  await db.update(conversationsTable).set({ isRead: true, unreadCount: 0 }).where(eq(conversationsTable.id, id));
+  res.json({ message: "Marked as read" });
+});
+
+export default router;

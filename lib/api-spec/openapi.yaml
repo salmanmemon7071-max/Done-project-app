@@ -1,22 +1,33 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: TheVinreports SMS CRM API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: auth
+  - name: users
+  - name: contacts
+  - name: conversations
+  - name: messages
+  - name: notes
+  - name: phones
+  - name: wallets
+  - name: ownership
+  - name: blocked
+  - name: logs
+  - name: dashboard
+  - name: transfers
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +35,997 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── AUTH ───────────────────────────────────────────────────────
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordInput"
+      responses:
+        "200":
+          description: Password changed
+
+  # ─── USERS ──────────────────────────────────────────────────────
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List all agents/users
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Create a new agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Delete user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /users/{id}/status:
+    patch:
+      operationId: updateUserStatus
+      tags: [users]
+      summary: Enable or disable a user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserStatusUpdate"
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}/online-status:
+    get:
+      operationId: getUserOnlineStatus
+      tags: [users]
+      summary: Get agent online/offline status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Online status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnlineStatus"
+
+  # ─── CONTACTS ───────────────────────────────────────────────────
+  /contacts:
+    get:
+      operationId: listContacts
+      tags: [contacts]
+      summary: List contacts
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Contacts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Contact"
+    post:
+      operationId: createContact
+      tags: [contacts]
+      summary: Create contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+
+  /contacts/{id}:
+    get:
+      operationId: getContact
+      tags: [contacts]
+      summary: Get contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Contact
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    patch:
+      operationId: updateContact
+      tags: [contacts]
+      summary: Update contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    delete:
+      operationId: deleteContact
+      tags: [contacts]
+      summary: Delete contact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── CONVERSATIONS ───────────────────────────────────────────────
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [conversations]
+      summary: List conversations
+      parameters:
+        - name: filter
+          in: query
+          schema:
+            type: string
+            enum: [all, unread, assigned_to_me, recent]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Conversation"
+    post:
+      operationId: createConversation
+      tags: [conversations]
+      summary: Create or find conversation by phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationInput"
+      responses:
+        "200":
+          description: Existing or new conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+
+  /conversations/{id}:
+    get:
+      operationId: getConversation
+      tags: [conversations]
+      summary: Get conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+
+  /conversations/{id}/read:
+    post:
+      operationId: markConversationRead
+      tags: [conversations]
+      summary: Mark conversation as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Marked read
+
+  # ─── MESSAGES ───────────────────────────────────────────────────
+  /conversations/{conversationId}/messages:
+    get:
+      operationId: getMessages
+      tags: [messages]
+      summary: List messages in a conversation
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Send a message
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageInput"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  # ─── NOTES ──────────────────────────────────────────────────────
+  /contacts/{contactId}/notes:
+    get:
+      operationId: listNotes
+      tags: [notes]
+      summary: List notes for a contact
+      parameters:
+        - name: contactId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Note"
+    post:
+      operationId: createNote
+      tags: [notes]
+      summary: Add a note to a contact
+      parameters:
+        - name: contactId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteInput"
+      responses:
+        "201":
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+
+  /contacts/{contactId}/notes/{id}:
+    delete:
+      operationId: deleteNote
+      tags: [notes]
+      summary: Delete a note
+      parameters:
+        - name: contactId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── PHONE NUMBERS ───────────────────────────────────────────────
+  /phones:
+    get:
+      operationId: listPhones
+      tags: [phones]
+      summary: List Telnyx phone numbers
+      responses:
+        "200":
+          description: Phone numbers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PhoneNumber"
+    post:
+      operationId: addPhone
+      tags: [phones]
+      summary: Add a Telnyx phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneInput"
+      responses:
+        "201":
+          description: Phone number added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneNumber"
+
+  /phones/{id}:
+    delete:
+      operationId: deletePhone
+      tags: [phones]
+      summary: Remove a phone number
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /phones/{id}/assign:
+    post:
+      operationId: assignPhone
+      tags: [phones]
+      summary: Assign phone number to agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneAssignInput"
+      responses:
+        "200":
+          description: Assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneNumber"
+
+  /phones/{id}/unassign:
+    post:
+      operationId: unassignPhone
+      tags: [phones]
+      summary: Unassign phone number from agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Unassigned
+
+  # ─── WALLETS ────────────────────────────────────────────────────
+  /wallets/{userId}:
+    get:
+      operationId: getWallet
+      tags: [wallets]
+      summary: Get wallet for a user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Wallet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+
+  /wallets/{userId}/recharge:
+    post:
+      operationId: rechargeWallet
+      tags: [wallets]
+      summary: Recharge agent wallet
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletTransactionInput"
+      responses:
+        "200":
+          description: Recharged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+
+  /wallets/{userId}/deduct:
+    post:
+      operationId: deductWallet
+      tags: [wallets]
+      summary: Deduct from agent wallet
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletTransactionInput"
+      responses:
+        "200":
+          description: Deducted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+
+  /wallets/{userId}/transactions:
+    get:
+      operationId: getWalletTransactions
+      tags: [wallets]
+      summary: Wallet transaction history
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WalletTransaction"
+
+  # ─── OWNERSHIP ──────────────────────────────────────────────────
+  /ownership/{contactId}:
+    get:
+      operationId: getOwnership
+      tags: [ownership]
+      summary: Get ownership for a contact
+      parameters:
+        - name: contactId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ownership info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ownership"
+
+  /ownership/{contactId}/transfer:
+    post:
+      operationId: transferOwnership
+      tags: [ownership]
+      summary: Admin transfers ownership of a contact to another agent
+      parameters:
+        - name: contactId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OwnershipTransferInput"
+      responses:
+        "200":
+          description: Transferred
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ownership"
+
+  # ─── TRANSFER REQUESTS ──────────────────────────────────────────
+  /transfers:
+    get:
+      operationId: listTransferRequests
+      tags: [transfers]
+      summary: List transfer requests
+      responses:
+        "200":
+          description: Transfer requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransferRequest"
+    post:
+      operationId: createTransferRequest
+      tags: [transfers]
+      summary: Agent requests a customer transfer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRequestInput"
+      responses:
+        "201":
+          description: Request created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferRequest"
+
+  /transfers/{id}/approve:
+    post:
+      operationId: approveTransfer
+      tags: [transfers]
+      summary: Admin approves a transfer request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferRequest"
+
+  /transfers/{id}/reject:
+    post:
+      operationId: rejectTransfer
+      tags: [transfers]
+      summary: Admin rejects a transfer request
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferRequest"
+
+  # ─── BLOCKED ────────────────────────────────────────────────────
+  /blocked:
+    get:
+      operationId: listBlocked
+      tags: [blocked]
+      summary: List blocked numbers
+      responses:
+        "200":
+          description: Blocked numbers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BlockedNumber"
+    post:
+      operationId: blockNumber
+      tags: [blocked]
+      summary: Block a phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlockInput"
+      responses:
+        "201":
+          description: Blocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlockedNumber"
+
+  /blocked/{id}:
+    delete:
+      operationId: unblockNumber
+      tags: [blocked]
+      summary: Unblock a number
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Unblocked
+
+  # ─── ACTIVITY LOGS ──────────────────────────────────────────────
+  /logs:
+    get:
+      operationId: listActivityLogs
+      tags: [logs]
+      summary: List activity logs
+      parameters:
+        - name: userId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityLog"
+
+  # ─── DASHBOARD ──────────────────────────────────────────────────
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Get dashboard statistics
+      responses:
+        "200":
+          description: Dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/agent-stats:
+    get:
+      operationId: getAgentStats
+      tags: [dashboard]
+      summary: Per-agent statistics
+      responses:
+        "200":
+          description: Agent stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentStat"
+
+  # ─── TELNYX WEBHOOK ─────────────────────────────────────────────
+  /webhook/telnyx:
+    post:
+      operationId: telnyxWebhook
+      tags: [messages]
+      summary: Telnyx inbound SMS webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelnyxWebhookPayload"
+      responses:
+        "200":
+          description: Acknowledged
+
+  # ─── TELNYX SETTINGS ────────────────────────────────────────────
+  /settings/telnyx:
+    get:
+      operationId: getTelnyxSettings
+      tags: [phones]
+      summary: Get Telnyx API settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelnyxSettings"
+    post:
+      operationId: saveTelnyxSettings
+      tags: [phones]
+      summary: Save Telnyx API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TelnyxSettingsInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelnyxSettings"
+
+  # ─── EXPORT ─────────────────────────────────────────────────────
+  /export/contacts:
+    get:
+      operationId: exportContacts
+      tags: [dashboard]
+      summary: Export contacts as CSV
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /export/messages:
+    get:
+      operationId: exportMessages
+      tags: [dashboard]
+      summary: Export messages as CSV
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /export/wallet-transactions:
+    get:
+      operationId: exportWalletTransactions
+      tags: [dashboard]
+      summary: Export wallet transactions as CSV
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema:
+                type: string
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +1033,490 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    # ─── AUTH ─────────────────────────────────────────────────────
+    LoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      required: [user, token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+
+    ChangePasswordInput:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+
+    # ─── USER ─────────────────────────────────────────────────────
+    User:
+      type: object
+      required: [id, username, role, status, createdAt]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        name:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [admin, agent]
+        status:
+          type: string
+          enum: [active, disabled]
+        isOnline:
+          type: boolean
+        lastSeen:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    UserInput:
+      type: object
+      required: [username, password, role]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [admin, agent]
+
+    UserUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+
+    UserStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [active, disabled]
+
+    OnlineStatus:
+      type: object
+      required: [userId, isOnline]
+      properties:
+        userId:
+          type: integer
+        isOnline:
+          type: boolean
+        lastSeen:
+          type: ["string", "null"]
+
+    # ─── CONTACT ──────────────────────────────────────────────────
+    Contact:
+      type: object
+      required: [id, phone, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: ["string", "null"]
+        phone:
+          type: string
+        email:
+          type: ["string", "null"]
+        isBlocked:
+          type: boolean
+        ownerAgentId:
+          type: ["integer", "null"]
+        ownerAgent:
+          $ref: "#/components/schemas/User"
+        createdAt:
+          type: string
+
+    ContactInput:
+      type: object
+      required: [phone]
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+
+    ContactUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+
+    # ─── CONVERSATION ─────────────────────────────────────────────
+    Conversation:
+      type: object
+      required: [id, contactPhone, createdAt]
+      properties:
+        id:
+          type: integer
+        contactPhone:
+          type: string
+        contactName:
+          type: ["string", "null"]
+        contactId:
+          type: ["integer", "null"]
+        assignedAgentId:
+          type: ["integer", "null"]
+        assignedAgent:
+          $ref: "#/components/schemas/User"
+        phoneNumberId:
+          type: ["integer", "null"]
+        fromNumber:
+          type: ["string", "null"]
+        lastMessage:
+          type: ["string", "null"]
+        lastMessageAt:
+          type: ["string", "null"]
+        unreadCount:
+          type: integer
+        isRead:
+          type: boolean
+        isBlocked:
+          type: boolean
+        createdAt:
+          type: string
+
+    ConversationInput:
+      type: object
+      required: [contactPhone]
+      properties:
+        contactPhone:
+          type: string
+        fromNumber:
+          type: string
+
+    # ─── MESSAGE ──────────────────────────────────────────────────
+    Message:
+      type: object
+      required: [id, conversationId, direction, body, status, createdAt]
+      properties:
+        id:
+          type: integer
+        conversationId:
+          type: integer
+        direction:
+          type: string
+          enum: [inbound, outbound]
+        body:
+          type: string
+        status:
+          type: string
+          enum: [pending, sent, delivered, failed]
+        fromNumber:
+          type: ["string", "null"]
+        toNumber:
+          type: ["string", "null"]
+        agentId:
+          type: ["integer", "null"]
+        telnyxMessageId:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    MessageInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+
+    # ─── NOTE ─────────────────────────────────────────────────────
+    Note:
+      type: object
+      required: [id, contactId, body, createdAt]
+      properties:
+        id:
+          type: integer
+        contactId:
+          type: integer
+        agentId:
+          type: ["integer", "null"]
+        agentName:
+          type: ["string", "null"]
+        body:
+          type: string
+        createdAt:
+          type: string
+
+    NoteInput:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+
+    # ─── PHONE NUMBER ─────────────────────────────────────────────
+    PhoneNumber:
+      type: object
+      required: [id, number, createdAt]
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        assignedAgentId:
+          type: ["integer", "null"]
+        assignedAgent:
+          $ref: "#/components/schemas/User"
+        createdAt:
+          type: string
+
+    PhoneInput:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: string
+
+    PhoneAssignInput:
+      type: object
+      required: [agentId]
+      properties:
+        agentId:
+          type: integer
+
+    # ─── WALLET ───────────────────────────────────────────────────
+    Wallet:
+      type: object
+      required: [id, userId, balance, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        balance:
+          type: number
+        totalSmsUsage:
+          type: number
+        totalVoipMinutes:
+          type: number
+        totalSpent:
+          type: number
+        createdAt:
+          type: string
+
+    WalletTransactionInput:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: number
+        note:
+          type: string
+
+    WalletTransaction:
+      type: object
+      required: [id, walletId, type, amount, balanceBefore, balanceAfter, createdAt]
+      properties:
+        id:
+          type: integer
+        walletId:
+          type: integer
+        type:
+          type: string
+          enum: [recharge, deduction, sms_usage, voip_usage]
+        amount:
+          type: number
+        balanceBefore:
+          type: number
+        balanceAfter:
+          type: number
+        note:
+          type: ["string", "null"]
+        adminId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+
+    # ─── OWNERSHIP ────────────────────────────────────────────────
+    Ownership:
+      type: object
+      required: [contactId]
+      properties:
+        contactId:
+          type: integer
+        agentId:
+          type: ["integer", "null"]
+        agent:
+          $ref: "#/components/schemas/User"
+        assignedAt:
+          type: ["string", "null"]
+
+    OwnershipTransferInput:
+      type: object
+      required: [toAgentId]
+      properties:
+        toAgentId:
+          type: integer
+
+    # ─── TRANSFER REQUEST ─────────────────────────────────────────
+    TransferRequest:
+      type: object
+      required: [id, contactId, fromAgentId, status, createdAt]
+      properties:
+        id:
+          type: integer
+        contactId:
+          type: integer
+        contactPhone:
+          type: ["string", "null"]
+        fromAgentId:
+          type: integer
+        toAgentId:
+          type: ["integer", "null"]
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        reason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    TransferRequestInput:
+      type: object
+      required: [contactId]
+      properties:
+        contactId:
+          type: integer
+        reason:
+          type: string
+
+    # ─── BLOCKED ──────────────────────────────────────────────────
+    BlockedNumber:
+      type: object
+      required: [id, phone, createdAt]
+      properties:
+        id:
+          type: integer
+        phone:
+          type: string
+        blockedById:
+          type: ["integer", "null"]
+        reason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    BlockInput:
+      type: object
+      required: [phone]
+      properties:
+        phone:
+          type: string
+        reason:
+          type: string
+
+    # ─── ACTIVITY LOG ─────────────────────────────────────────────
+    ActivityLog:
+      type: object
+      required: [id, action, createdAt]
+      properties:
+        id:
+          type: integer
+        userId:
+          type: ["integer", "null"]
+        userName:
+          type: ["string", "null"]
+        action:
+          type: string
+        details:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    # ─── DASHBOARD ────────────────────────────────────────────────
+    DashboardStats:
+      type: object
+      required: [totalSmsSent, totalSmsReceived, activeConversations, assignedNumbers, totalAgents, totalContacts]
+      properties:
+        totalSmsSent:
+          type: integer
+        totalSmsReceived:
+          type: integer
+        activeConversations:
+          type: integer
+        assignedNumbers:
+          type: integer
+        totalAgents:
+          type: integer
+        totalContacts:
+          type: integer
+        unreadConversations:
+          type: integer
+
+    AgentStat:
+      type: object
+      required: [agentId, agentName, smsSent, smsReceived, walletBalance]
+      properties:
+        agentId:
+          type: integer
+        agentName:
+          type: string
+        smsSent:
+          type: integer
+        smsReceived:
+          type: integer
+        walletBalance:
+          type: number
+        activeConversations:
+          type: integer
+
+    # ─── TELNYX SETTINGS ─────────────────────────────────────────
+    TelnyxSettings:
+      type: object
+      required: [hasApiKey]
+      properties:
+        hasApiKey:
+          type: boolean
+        webhookUrl:
+          type: ["string", "null"]
+
+    TelnyxSettingsInput:
+      type: object
+      required: [apiKey]
+      properties:
+        apiKey:
+          type: string
+
+    TelnyxWebhookPayload:
+      type: object
+      additionalProperties: true
+      properties:
+        data:
+          type: object
+          additionalProperties: true

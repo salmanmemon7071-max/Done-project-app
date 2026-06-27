@@ -1,0 +1,252 @@
+Create a production-ready web application called “TheVinreports”.
+
+This is a professional Telnyx SMS CRM system with a WhatsApp Web style interface.
+
+IMPORTANT:
+Build the project in phases and do not skip any feature. Create a complete working application with database, authentication, permissions, real-time messaging, and Telnyx integration.
+
+USER ROLES
+
+1. Admin
+2. Agent
+
+AUTHENTICATION
+
+* Secure Login System
+* Admin can create, edit, disable, and delete agents
+* Password reset functionality
+* Role-based permissions
+* Session management
+
+TELNYX INTEGRATION
+
+* Connect using Telnyx API
+* Support multiple Telnyx phone numbers
+* Secure API key management
+* Admin can add and remove Telnyx numbers
+* Admin can assign specific numbers to specific agents
+
+WHATSAPP WEB STYLE INTERFACE
+
+* Left sidebar contains conversations
+* Search conversations
+* Conversation list shows latest message preview
+* Unread message badge
+* Right side displays full chat
+* Real-time updates
+* Responsive design
+* Dark Mode and Light Mode
+
+SMS FEATURES
+
+* Send SMS
+* Receive SMS
+* Two-way messaging
+* Real-time incoming messages
+* Message timestamps
+* Delivery status
+* Failed message status
+* Browser notifications
+* Sound notifications
+* Incoming message popup alerts
+
+CONTACT MANAGEMENT
+
+* Add new contacts
+* Edit contacts
+* Delete contacts
+* Search contacts
+* Save contact name and phone number
+* Start chat with any phone number instantly
+
+DUPLICATE CHAT PREVENTION
+
+* Every phone number must have only one conversation thread
+* Never create duplicate conversations
+* If an existing number is entered, automatically open the existing conversation
+* Incoming messages must continue in the same conversation
+
+CUSTOMER OWNERSHIP LOCKING
+
+* One customer can belong to only one agent
+* The first agent who messages the customer becomes the owner
+* Other agents cannot view the conversation
+* Other agents cannot send messages
+* Other agents cannot access the customer profile
+* Show warning:
+    “This customer is assigned to another agent.”
+* Admin can manually transfer ownership
+* Ownership remains attached to the phone number
+
+NUMBER ASSIGNMENT
+
+* Admin assigns phone numbers to agents
+* Agents can only use assigned numbers
+* Agents can only see conversations related to assigned numbers
+* Agents cannot access numbers assigned to other agents
+
+CONVERSATION TRANSFER
+
+* Agent can request transfer
+* Admin can approve or reject transfer requests
+* Admin can transfer customers between agents
+
+CLICK TO CALL
+
+* Add click-to-call button inside conversations
+
+FILTERS
+
+* All Conversations
+* Unread
+* Assigned To Me
+* Recent Conversations
+
+READ AND UNREAD TRACKING
+
+* Track unread conversations
+* Track read conversations
+* Show last opened by agent
+
+ONLINE STATUS
+
+* Show online/offline status for agents
+* Show last seen timestamp
+
+CUSTOMER NOTES
+
+* Private notes per customer
+* Notes visible only to agents and admins
+* Notes never sent to customers
+
+BLOCKED CUSTOMER SYSTEM
+
+* Admin can block customers
+* Blocked customers cannot send messages
+* Agents cannot send messages to blocked customers
+* Blocked conversations hidden from agents
+* Blacklist database
+* Admin can unblock customers
+* If supported by Telnyx API, automatically block incoming communication at provider level
+
+TEAM ACTIVITY LOGS
+
+* Log all important actions
+* Messages sent
+* Customer assignment
+* Transfers
+* Number assignment
+* Wallet changes
+* Login activity
+
+AGENT WALLET SYSTEM
+
+* Every agent has an individual wallet
+* Minimum balance: $1
+* Maximum balance: $500
+* Admin can recharge wallets
+* Admin can deduct balance
+* Wallet transaction history
+
+LOW BALANCE ALERT
+
+* When balance reaches $2 or lower:
+    * Dashboard notification
+    * Warning popup
+    * Red alert badge
+
+Message:
+“Warning: Your wallet balance is low. Please contact Admin.”
+
+ZERO BALANCE PROTECTION
+
+* At $0:
+    * SMS sending disabled
+    * VOIP calling disabled
+
+VOIP USAGE TRACKING
+
+* Track VOIP minutes
+* Track SMS usage
+* Track total spending
+* Track remaining balance
+
+DASHBOARD STATISTICS
+
+* Total SMS Sent
+* Total SMS Received
+* Active Conversations
+* Assigned Numbers
+* Agent Statistics
+* Wallet Usage Statistics
+
+BACKUP SYSTEM
+
+* Export contacts
+* Export messages
+* Export agents
+* Export wallet transactions
+* CSV export support
+
+ADMIN CONTROLS
+
+* Manage users
+* Manage phone numbers
+* Manage API settings
+* Manage wallets
+* View all conversations
+* View all activity logs
+* Transfer customers
+* Manage blocked numbers
+
+DATABASE TABLES
+
+* Users
+* Agents
+* Contacts
+* Conversations
+* Messages
+* Notes
+* Wallets
+* Wallet Transactions
+* Activity Logs
+* Assigned Numbers
+* Customer Ownership
+* Blocked Numbers
+
+TECH STACK
+
+Frontend:
+
+* React
+* TypeScript
+* Tailwind CSS
+
+Backend:
+
+* Node.js
+* Express.js
+
+Database:
+
+* SQLite
+
+Real-Time:
+
+* Socket.IO WebSockets
+
+SMS Provider:
+
+* Telnyx API
+
+SECURITY
+
+* Password hashing
+* Role-based access control
+* API key encryption
+* Session protection
+* Audit logs
+
+FINAL GOAL
+
+The application must function similar to WhatsApp Web but for Telnyx SMS communication. It must support Admin and Agent workflows, customer ownership locking, wallet management, number assignment, blocking system, activity tracking, and real-time messaging in a professional CRM environment.

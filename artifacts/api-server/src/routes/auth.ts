@@ -1,0 +1,80 @@
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import { db } from "@workspace/db";
+import { usersTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { signToken } from "../lib/auth.js";
+import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+import { logActivity } from "../lib/log.js";
+
+const router = Router();
+
+router.post("/auth/login", async (req, res) => {
+  const { username, password } = req.body;
+  if (!username || !password) {
+    res.status(400).json({ error: "Username and password required" });
+    return;
+  }
+
+  const users = await db.select().from(usersTable).where(eq(usersTable.username, username)).limit(1);
+  const user = users[0];
+
+  if (!user || user.status === "disabled") {
+    res.status(401).json({ error: "Invalid credentials or account disabled" });
+    return;
+  }
+
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: "Invalid credentials" });
+    return;
+  }
+
+  const token = signToken({ userId: user.id, username: user.username, role: user.role });
+  await logActivity(user.id, "login", `User ${user.username} logged in`);
+
+  res.json({
+    token,
+    user: {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      isOnline: user.isOnline,
+      lastSeen: user.lastSeen?.toISOString() ?? null,
+      createdAt: user.createdAt.toISOString(),
+    },
+  });
+});
+
+router.post("/auth/logout", requireAuth, async (req: AuthRequest, res) => {
+  await logActivity(req.user!.id, "logout", `User ${req.user!.username} logged out`);
+  res.json({ message: "Logged out" });
+});
+
+router.get("/auth/me", requireAuth, async (req: AuthRequest, res) => {
+  const users = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+  const user = users[0];
+  if (!user) { res.status(404).json({ error: "Not found" }); return; }
+  res.json({
+    id: user.id, username: user.username, name: user.name, email: user.email,
+    role: user.role, status: user.status, isOnline: user.isOnline,
+    lastSeen: user.lastSeen?.toISOString() ?? null, createdAt: user.createdAt.toISOString(),
+  });
+});
+
+router.post("/auth/change-password", requireAuth, async (req: AuthRequest, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const users = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+  const user = users[0];
+  if (!user) { res.status(404).json({ error: "Not found" }); return; }
+  const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!valid) { res.status(400).json({ error: "Current password incorrect" }); return; }
+  const newHash = await bcrypt.hash(newPassword, 10);
+  await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
+  res.json({ message: "Password changed" });
+});
+
+export default router;

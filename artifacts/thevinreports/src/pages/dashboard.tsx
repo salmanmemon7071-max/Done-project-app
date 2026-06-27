@@ -1,0 +1,127 @@
+import { useGetDashboardStats, useGetAgentStats, useGetWallet, getGetWalletQueryKey } from "@workspace/api-client-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { MessageSquare, Users, Phone, Wallet, ArrowUp, ArrowDown, AlertTriangle } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+
+function StatCard({ title, value, icon: Icon, sub }: {
+  title: string;
+  value: string | number;
+  icon: React.ComponentType<{ className?: string }>;
+  sub?: string;
+}) {
+  return (
+    <Card className="bg-card border-border">
+      <CardContent className="pt-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground uppercase tracking-wider">{title}</p>
+            <p className="text-2xl font-bold text-foreground mt-1">{value}</p>
+            {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+            <Icon className="w-4 h-4 text-primary" />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+  const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
+  const { data: agentStats, isLoading: agentLoading } = useGetAgentStats();
+  const userId = user?.id ?? 0;
+  const { data: wallet } = useGetWallet(userId, {
+    query: { enabled: !!user && user.role === "agent", queryKey: getGetWalletQueryKey(userId) },
+  });
+
+  const walletBalance = wallet?.balance ?? 0;
+  const lowBalance = user?.role === "agent" && walletBalance <= 2;
+  const zeroBalance = user?.role === "agent" && walletBalance <= 0;
+
+  return (
+    <div className="h-full overflow-y-auto p-6">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
+          <p className="text-sm text-muted-foreground">Welcome back, {user?.name || user?.username}</p>
+        </div>
+
+        {lowBalance && (
+          <div className={`flex items-center gap-3 p-3 rounded-lg border ${zeroBalance ? "bg-destructive/10 border-destructive text-destructive" : "bg-yellow-500/10 border-yellow-500/50 text-yellow-600 dark:text-yellow-400"}`}>
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <p className="text-sm font-medium">
+              {zeroBalance
+                ? "Your wallet balance is $0. SMS sending is disabled."
+                : `Warning: Your wallet balance is low ($${walletBalance.toFixed(2)}). Please contact Admin.`}
+            </p>
+          </div>
+        )}
+
+        {statsLoading ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {Array(7).fill(0).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
+          </div>
+        ) : stats ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatCard title="SMS Sent" value={stats.totalSmsSent ?? 0} icon={ArrowUp} />
+            <StatCard title="SMS Received" value={stats.totalSmsReceived ?? 0} icon={ArrowDown} />
+            <StatCard title="Conversations" value={stats.activeConversations ?? 0} icon={MessageSquare} />
+            <StatCard title="Unread" value={stats.unreadConversations ?? 0} icon={MessageSquare} />
+            <StatCard title="Agents" value={stats.totalAgents ?? 0} icon={Users} />
+            <StatCard title="Contacts" value={stats.totalContacts ?? 0} icon={Users} />
+            <StatCard title="Assigned Numbers" value={stats.assignedNumbers ?? 0} icon={Phone} />
+            {user?.role === "agent" && (
+              <StatCard title="My Wallet" value={`$${walletBalance.toFixed(2)}`} icon={Wallet} />
+            )}
+          </div>
+        ) : null}
+
+        {user?.role === "admin" && (
+          <Card className="bg-card border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold">Agent Performance</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {agentLoading ? (
+                <div className="space-y-2">
+                  {Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left border-b border-border">
+                        <th className="pb-2 font-medium text-muted-foreground">Agent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">SMS Sent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Conversations</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {agentStats?.map(a => (
+                        <tr key={a.agentId} className="border-b border-border/50 last:border-0">
+                          <td className="py-2.5 font-medium">{a.agentName}</td>
+                          <td className="py-2.5 text-right text-muted-foreground">{a.smsSent}</td>
+                          <td className="py-2.5 text-right text-muted-foreground">{a.activeConversations}</td>
+                          <td className="py-2.5 text-right">
+                            <Badge variant={a.walletBalance <= 2 ? "destructive" : "secondary"} className="text-xs">
+                              ${a.walletBalance.toFixed(2)}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,136 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  messagesTable, conversationsTable, contactsTable,
+  settingsTable, walletsTable, walletTransactionsTable, ownershipTable
+} from "@workspace/db";
+import { eq, desc } from "drizzle-orm";
+import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+import { logActivity } from "../lib/log.js";
+import { emitNewMessage } from "../lib/socket.js";
+
+const router = Router();
+
+router.get("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+  const conversationId = parseInt(req.params.conversationId);
+  const msgs = await db.select().from(messagesTable)
+    .where(eq(messagesTable.conversationId, conversationId))
+    .orderBy(desc(messagesTable.createdAt));
+  res.json(msgs.map(m => ({
+    id: m.id, conversationId: m.conversationId, direction: m.direction,
+    body: m.body, status: m.status, fromNumber: m.fromNumber, toNumber: m.toNumber,
+    agentId: m.agentId, telnyxMessageId: m.telnyxMessageId,
+    createdAt: m.createdAt.toISOString(),
+  })).reverse());
+});
+
+router.post("/conversations/:conversationId/messages", requireAuth, async (req: AuthRequest, res) => {
+  const conversationId = parseInt(req.params.conversationId);
+  const { body } = req.body;
+  if (!body) { res.status(400).json({ error: "body required" }); return; }
+
+  // Check conversation
+  const [conv] = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.id, conversationId)).limit(1);
+  if (!conv) { res.status(404).json({ error: "Conversation not found" }); return; }
+
+  // Check ownership if not admin
+  if (req.user!.role !== "admin" && conv.contactPhone) {
+    const [contact] = await db.select().from(contactsTable)
+      .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
+    if (contact?.ownerAgentId && contact.ownerAgentId !== req.user!.id) {
+      res.status(403).json({ error: "This customer is assigned to another agent." });
+      return;
+    }
+  }
+
+  // Check wallet balance
+  if (req.user!.role === "agent") {
+    const [wallet] = await db.select().from(walletsTable)
+      .where(eq(walletsTable.userId, req.user!.id)).limit(1);
+    if (wallet && parseFloat(wallet.balance) <= 0) {
+      res.status(402).json({ error: "Insufficient wallet balance to send SMS." });
+      return;
+    }
+  }
+
+  // Get Telnyx settings
+  const [settings] = await db.select().from(settingsTable)
+    .where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
+
+  let telnyxMessageId: string | null = null;
+  let msgStatus = "sent";
+
+  if (settings?.value && conv.fromNumber && conv.contactPhone) {
+    try {
+      const Telnyx = (await import("telnyx")).default;
+      const telnyx = Telnyx(settings.value);
+      const telnyxMsg = await telnyx.messages.create({
+        from: conv.fromNumber,
+        to: conv.contactPhone,
+        text: body,
+      });
+      telnyxMessageId = telnyxMsg.data?.id ?? null;
+      msgStatus = "sent";
+    } catch {
+      msgStatus = "failed";
+    }
+  }
+
+  const [msg] = await db.insert(messagesTable).values({
+    conversationId, direction: "outbound", body, status: msgStatus,
+    fromNumber: conv.fromNumber, toNumber: conv.contactPhone,
+    agentId: req.user!.id, telnyxMessageId,
+  }).returning();
+
+  // Update conversation
+  await db.update(conversationsTable).set({
+    lastMessage: body, lastMessageAt: new Date(),
+  }).where(eq(conversationsTable.id, conversationId));
+
+  // Set ownership if not set
+  if (conv.contactPhone) {
+    const [contact] = await db.select().from(contactsTable)
+      .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
+    if (contact && !contact.ownerAgentId) {
+      await db.update(contactsTable).set({ ownerAgentId: req.user!.id })
+        .where(eq(contactsTable.id, contact.id));
+      await db.update(conversationsTable).set({ assignedAgentId: req.user!.id })
+        .where(eq(conversationsTable.id, conversationId));
+    }
+  }
+
+  // Deduct from wallet
+  if (req.user!.role === "agent") {
+    const [wallet] = await db.select().from(walletsTable)
+      .where(eq(walletsTable.userId, req.user!.id)).limit(1);
+    if (wallet) {
+      const cost = 0.01;
+      const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
+      await db.update(walletsTable).set({
+        balance: String(newBalance),
+        totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),
+        totalSpent: String(parseFloat(wallet.totalSpent) + cost),
+      }).where(eq(walletsTable.id, wallet.id));
+      await db.insert(walletTransactionsTable).values({
+        walletId: wallet.id, type: "sms_usage", amount: String(cost),
+        balanceBefore: wallet.balance, balanceAfter: String(newBalance),
+        note: `SMS sent in conversation ${conversationId}`,
+      });
+    }
+  }
+
+  const formatted = {
+    id: msg.id, conversationId: msg.conversationId, direction: msg.direction,
+    body: msg.body, status: msg.status, fromNumber: msg.fromNumber, toNumber: msg.toNumber,
+    agentId: msg.agentId, telnyxMessageId: msg.telnyxMessageId,
+    createdAt: msg.createdAt.toISOString(),
+  };
+
+  emitNewMessage(conversationId, formatted);
+  await logActivity(req.user!.id, "send_sms", `Sent SMS to ${conv.contactPhone}`);
+
+  res.status(201).json(formatted);
+});
+
+export default router;
