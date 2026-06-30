@@ -12,6 +12,7 @@ router.post("/webhook/telnyx", async (req, res) => {
   try {
     const event = req.body;
     const eventType = event?.data?.event_type;
+    console.log("[Telnyx webhook] event_type:", eventType, "| payload:", JSON.stringify(event?.data?.payload)?.slice(0, 300));
 
     if (eventType === "message.received") {
       const payload = event.data.payload;
