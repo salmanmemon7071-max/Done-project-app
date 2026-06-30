@@ -1,1 +1,1 @@
-- [Telnyx two-way SMS](telnyx-two-way-sms.md) — inbound never arrives if messaging profile has alpha_sender set; clear it with empty string (null=400).
+- [Telnyx two-way SMS](telnyx-two-way-sms.md) — inbound silently dropped when messaging profile webhook_api_version=1 but handler expects v2; set profile to v2 (+ clear alpha_sender).

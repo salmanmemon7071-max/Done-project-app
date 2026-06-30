@@ -11,14 +11,21 @@ const router = Router();
 router.post("/webhook/telnyx", async (req, res) => {
   try {
     const event = req.body;
-    const eventType = event?.data?.event_type;
-    console.log("[Telnyx webhook] event_type:", eventType, "| payload:", JSON.stringify(event?.data?.payload)?.slice(0, 300));
+    // Support both Telnyx webhook v2 ({data:{event_type,payload}}) and v1 (flat top-level fields)
+    const eventType = event?.data?.event_type ?? event?.event_type;
+    const payload = event?.data?.payload ?? event?.payload ?? event;
+    console.log("[Telnyx webhook] event_type:", eventType, "| direction:", payload?.direction);
 
-    if (eventType === "message.received") {
-      const payload = event.data.payload;
+    // Inbound can arrive as message.received (v2) or SMS/sms.received (v1 legacy)
+    const isInbound =
+      eventType === "message.received" ||
+      eventType === "sms.received" ||
+      (payload?.direction === "inbound" && (eventType === "message.received" || !eventType));
+
+    if (isInbound) {
       const from = payload?.from?.phone_number ?? payload?.from;
-      const to = payload?.to?.[0]?.phone_number ?? payload?.to;
-      const body = payload?.text ?? "";
+      const to = payload?.to?.[0]?.phone_number ?? payload?.to?.phone_number ?? payload?.to;
+      const body = payload?.text ?? payload?.body ?? "";
       const telnyxMessageId = payload?.id;
 
       if (!from || !to) { res.json({ received: true }); return; }
