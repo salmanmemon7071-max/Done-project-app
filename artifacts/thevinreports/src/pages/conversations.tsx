@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Send, MessageSquare, AlertTriangle, Phone, StickyNote, Trash2, Plus } from "lucide-react";
+import { Search, Send, MessageSquare, AlertTriangle, StickyNote, Trash2, Plus, Phone, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 
@@ -39,21 +39,21 @@ function ConvItem({ conv, active, onClick }: { conv: ConvType; active: boolean; 
         active && "bg-primary/10 border-l-2 border-l-primary"
       )}
     >
-      <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 text-xs font-bold text-primary">
+      <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 text-sm font-bold text-primary">
         {displayName.charAt(0).toUpperCase()}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-sm font-medium truncate">{displayName}</span>
-          <span className="text-xs text-muted-foreground flex-shrink-0">{time}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold truncate">{displayName}</span>
+          <span className="text-xs text-muted-foreground whitespace-nowrap">{time}</span>
         </div>
-        <p className="text-xs text-muted-foreground truncate mt-0.5">{conv.lastMessage || "No messages"}</p>
+        <p className="text-xs text-muted-foreground truncate mt-0.5">{conv.lastMessage || "No messages yet"}</p>
         {conv.assignedAgent && (
-          <p className="text-xs text-primary/70 mt-0.5">@{conv.assignedAgent.name || conv.assignedAgent.username}</p>
+          <p className="text-xs text-primary/70 mt-0.5 truncate">@{conv.assignedAgent.name || conv.assignedAgent.username}</p>
         )}
       </div>
       {conv.unreadCount > 0 && (
-        <Badge className="bg-primary text-primary-foreground text-xs px-1.5 py-0.5 flex-shrink-0">
+        <Badge className="bg-primary text-primary-foreground text-xs px-1.5 h-5 flex-shrink-0">
           {conv.unreadCount}
         </Badge>
       )}
@@ -69,17 +69,33 @@ type MsgType = {
 function MessageBubble({ msg }: { msg: MsgType }) {
   const isOut = msg.direction === "outbound";
   const time = formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true });
-  const statusColor = msg.status === "failed" ? "text-destructive" : msg.status === "delivered" ? "text-green-500" : "text-muted-foreground";
   return (
-    <div className={cn("flex mb-3", isOut ? "justify-end" : "justify-start")}>
+    <div className={cn("flex mb-2", isOut ? "justify-end" : "justify-start")}>
+      {!isOut && (
+        <div className="w-7 h-7 rounded-full bg-green-500/20 flex items-center justify-center flex-shrink-0 mr-2 mt-1">
+          <Phone className="w-3.5 h-3.5 text-green-600" />
+        </div>
+      )}
       <div className={cn(
-        "max-w-xs md:max-w-md rounded-2xl px-3 py-2 text-sm",
-        isOut ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-card border border-border rounded-bl-sm"
+        "max-w-[70%] rounded-2xl px-3 py-2 text-sm",
+        isOut
+          ? "bg-primary text-primary-foreground rounded-br-sm"
+          : "bg-card border border-border rounded-bl-sm"
       )}>
-        <p className="whitespace-pre-wrap break-words">{msg.body}</p>
-        <div className={cn("flex items-center gap-1 mt-1 text-xs", isOut ? "justify-end text-primary-foreground/70" : "text-muted-foreground")}>
+        <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.body}</p>
+        <div className={cn(
+          "flex items-center gap-1 mt-1 text-xs",
+          isOut ? "justify-end text-primary-foreground/60" : "text-muted-foreground"
+        )}>
           <span>{time}</span>
-          {isOut && <span className={statusColor}>• {msg.status}</span>}
+          {isOut && (
+            <span className={cn(
+              msg.status === "failed" ? "text-red-300" :
+              msg.status === "delivered" ? "text-green-300" : "text-primary-foreground/60"
+            )}>
+              • {msg.status}
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -98,7 +114,9 @@ export default function ConversationsPage() {
   const [messageText, setMessageText] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newNoteText, setNewNoteText] = useState("");
+  const [showNotes, setShowNotes] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { data: conversations, isLoading: convsLoading } = useListConversations({ filter, search: search || undefined });
   const { data: messages, isLoading: msgsLoading } = useGetMessages(selectedId ?? 0, {
@@ -155,6 +173,7 @@ export default function ConversationsPage() {
     if (selectedId) socket.emit("leave_conversation", selectedId);
     socket.emit("join_conversation", id);
     setSelectedId(id);
+    setShowNotes(false);
   }
 
   function handleSend() {
@@ -177,8 +196,9 @@ export default function ConversationsPage() {
 
   function handleNewChat() {
     if (!newPhone.trim()) return;
+    const phone = newPhone.trim().startsWith("+") ? newPhone.trim() : `+${newPhone.trim()}`;
     createConversation.mutate(
-      { data: { contactPhone: newPhone.trim() } },
+      { data: { contactPhone: phone } },
       {
         onSuccess: (conv: { id: number }) => {
           setNewPhone("");
@@ -208,11 +228,18 @@ export default function ConversationsPage() {
     return c.contactPhone.includes(s) || (c.contactName || "").toLowerCase().includes(s);
   });
 
+  const displayName = selectedConv?.contactName || selectedConv?.contactPhone || "";
+
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Conversation list sidebar */}
-      <div className="w-72 flex-shrink-0 flex flex-col border-r border-border bg-card">
-        <div className="p-3 border-b border-border">
+      {/* ── Conversation list ── */}
+      <div className={cn(
+        "flex-shrink-0 flex flex-col border-r border-border bg-card",
+        "w-72",
+        selectedId ? "hidden md:flex" : "flex w-full md:w-72"
+      )}>
+        {/* Search */}
+        <div className="p-2 border-b border-border">
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -225,13 +252,13 @@ export default function ConversationsPage() {
         </div>
 
         {/* Filters */}
-        <div className="px-2 py-1 border-b border-border flex gap-1 flex-wrap">
+        <div className="px-2 py-1.5 border-b border-border flex gap-1">
           {(["all", "unread", "assigned_to_me", "recent"] as FilterType[]).map(f => (
             <button
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
-                "text-xs px-2 py-1 rounded transition-colors",
+                "text-xs px-2 py-1 rounded-md transition-colors font-medium",
                 filter === f ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"
               )}
             >
@@ -240,16 +267,16 @@ export default function ConversationsPage() {
           ))}
         </div>
 
-        {/* New chat input */}
-        <div className="p-2 border-b border-border flex gap-1">
+        {/* New chat */}
+        <div className="p-2 border-b border-border flex gap-1.5">
           <Input
             placeholder="+1234567890"
-            className="h-7 text-xs bg-background flex-1"
+            className="h-7 text-xs bg-background flex-1 min-w-0"
             value={newPhone}
             onChange={e => setNewPhone(e.target.value)}
             onKeyDown={e => e.key === "Enter" && handleNewChat()}
           />
-          <Button size="icon" className="h-7 w-7" onClick={handleNewChat} title="Start new chat">
+          <Button size="icon" className="h-7 w-7 flex-shrink-0" onClick={handleNewChat} title="Start new chat">
             <Plus className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -260,8 +287,8 @@ export default function ConversationsPage() {
             Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-16 mx-2 my-1 rounded-lg" />)
           ) : filteredConvs?.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
-              <MessageSquare className="w-8 h-8 mb-2 opacity-40" />
-              <p className="text-xs">No conversations</p>
+              <MessageSquare className="w-8 h-8 mb-2 opacity-30" />
+              <p className="text-xs">No conversations yet</p>
             </div>
           ) : (
             filteredConvs?.map(conv => (
@@ -276,135 +303,162 @@ export default function ConversationsPage() {
         </div>
       </div>
 
-      {/* Right panel */}
+      {/* ── Right panel ── */}
       {!selectedId ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
+        <div className="flex-1 hidden md:flex flex-col items-center justify-center text-muted-foreground">
           <MessageSquare className="w-16 h-16 mb-4 opacity-20" />
           <p className="text-base font-medium">Select a conversation</p>
-          <p className="text-sm opacity-70">Choose from the list or start a new chat</p>
+          <p className="text-sm opacity-60">Choose from the list or start a new chat</p>
         </div>
       ) : (
-        <div className="flex-1 flex overflow-hidden">
-          {/* Chat area */}
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-card">
-              <div>
-                <p className="font-semibold text-sm">{selectedConv?.contactName || selectedConv?.contactPhone}</p>
-                <div className="flex items-center gap-2">
-                  <p className="text-xs text-muted-foreground">{selectedConv?.contactPhone}</p>
-                  {selectedConv?.assignedAgent && (
-                    <span className="text-xs text-primary">
-                      @{selectedConv.assignedAgent.name || selectedConv.assignedAgent.username}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <a href={`tel:${selectedConv?.contactPhone}`} className="flex items-center gap-1.5 text-xs text-primary hover:underline">
-                <Phone className="w-3.5 h-3.5" /><span>Call</span>
-              </a>
+        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+          {/* Header */}
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-card flex-shrink-0">
+            <button
+              className="md:hidden flex-shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => setSelectedId(null)}
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 text-sm font-bold text-primary">
+              {displayName.charAt(0).toUpperCase()}
             </div>
-
-            {/* Ownership warning */}
-            {isOwnedByOther && (
-              <div className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border-b border-yellow-500/30 text-yellow-600 dark:text-yellow-400">
-                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                <p className="text-xs">This customer is assigned to another agent. You cannot send messages.</p>
-              </div>
-            )}
-
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-4">
-              {msgsLoading ? (
-                <div className="space-y-3">
-                  {Array(4).fill(0).map((_, i) => (
-                    <div key={i} className={cn("flex", i % 2 === 0 ? "justify-end" : "justify-start")}>
-                      <Skeleton className="h-12 w-48 rounded-2xl" />
-                    </div>
-                  ))}
-                </div>
-              ) : (messages as MsgType[] | undefined)?.length === 0 ? (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
-                  <p className="text-sm">No messages yet. Say hello!</p>
-                </div>
-              ) : (
-                (messages as MsgType[] | undefined)?.map(msg => <MessageBubble key={msg.id} msg={msg} />)
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-sm truncate">{displayName}</p>
+              <p className="text-xs text-muted-foreground truncate">{selectedConv?.contactPhone}</p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {selectedConv?.assignedAgent && (
+                <span className="text-xs text-primary hidden sm:block">
+                  @{selectedConv.assignedAgent.name || selectedConv.assignedAgent.username}
+                </span>
               )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Send box */}
-            <div className="border-t border-border p-3">
-              <div className="flex gap-2">
-                <Textarea
-                  placeholder={isOwnedByOther ? "Cannot send — customer belongs to another agent" : "Type a message... (Enter to send, Shift+Enter for newline)"}
-                  className="min-h-[60px] max-h-32 resize-none bg-background text-sm"
-                  value={messageText}
-                  onChange={e => setMessageText(e.target.value)}
-                  disabled={!!isOwnedByOther}
-                  onKeyDown={e => {
-                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-                  }}
-                />
-                <Button
-                  onClick={handleSend}
-                  disabled={!messageText.trim() || sendMessage.isPending || !!isOwnedByOther}
-                  size="icon"
-                  className="h-auto"
-                >
-                  <Send className="w-4 h-4" />
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                variant={showNotes ? "default" : "outline"}
+                className="h-7 gap-1.5 text-xs"
+                onClick={() => setShowNotes(!showNotes)}
+              >
+                <StickyNote className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Notes</span>
+              </Button>
             </div>
           </div>
 
-          {/* Notes panel */}
-          {contactId && (
-            <div className="w-64 border-l border-border flex flex-col bg-card">
-              <div className="px-3 py-3 border-b border-border flex items-center gap-2">
-                <StickyNote className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium">Private Notes</span>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                {(notes as NoteType[] | undefined)?.map(note => (
-                  <div key={note.id} className="bg-background rounded-lg p-2.5 border border-border group">
-                    <p className="text-xs text-foreground whitespace-pre-wrap">{note.body}</p>
-                    <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-xs text-muted-foreground">{note.agentName || "Unknown"}</span>
-                      <button
-                        onClick={() => {
-                          deleteNote.mutate({ contactId, id: note.id });
-                          queryClient.invalidateQueries({ queryKey: getListNotesQueryKey(contactId) });
-                        }}
-                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-                {(!(notes as NoteType[] | undefined) || (notes as NoteType[] | undefined)!.length === 0) && (
-                  <p className="text-xs text-muted-foreground text-center py-4">No notes yet</p>
-                )}
-              </div>
-              <div className="p-2 border-t border-border">
-                <Textarea
-                  placeholder="Add a private note..."
-                  className="min-h-[60px] resize-none bg-background text-xs"
-                  value={newNoteText}
-                  onChange={e => setNewNoteText(e.target.value)}
-                />
-                <Button
-                  size="sm"
-                  className="w-full mt-1.5 h-7 text-xs"
-                  onClick={handleAddNote}
-                  disabled={!newNoteText.trim() || createNote.isPending}
-                >
-                  Add Note
-                </Button>
-              </div>
+          {/* Ownership warning */}
+          {isOwnedByOther && (
+            <div className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border-b border-yellow-500/30 text-yellow-600 dark:text-yellow-400 flex-shrink-0">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <p className="text-xs">This customer is assigned to another agent. You cannot send messages.</p>
             </div>
           )}
+
+          <div className="flex flex-1 overflow-hidden">
+            {/* Messages */}
+            <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+              <div className="flex-1 overflow-y-auto px-4 py-4">
+                {msgsLoading ? (
+                  <div className="space-y-3">
+                    {Array(4).fill(0).map((_, i) => (
+                      <div key={i} className={cn("flex", i % 2 === 0 ? "justify-end" : "justify-start")}>
+                        <Skeleton className="h-12 w-48 rounded-2xl" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (messages as MsgType[] | undefined)?.length === 0 ? (
+                  <div className="flex items-center justify-center h-full text-muted-foreground">
+                    <div className="text-center">
+                      <MessageSquare className="w-10 h-10 mx-auto mb-2 opacity-20" />
+                      <p className="text-sm">No messages yet. Say hello!</p>
+                    </div>
+                  </div>
+                ) : (
+                  (messages as MsgType[] | undefined)?.map(msg => <MessageBubble key={msg.id} msg={msg} />)
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Send box */}
+              <div className="border-t border-border p-3 bg-card flex-shrink-0">
+                <div className="flex gap-2 items-end">
+                  <Textarea
+                    ref={textareaRef}
+                    placeholder={isOwnedByOther ? "Cannot send — assigned to another agent" : "Type a message... (Enter to send)"}
+                    className="flex-1 min-h-[44px] max-h-28 resize-none bg-background text-sm leading-relaxed"
+                    value={messageText}
+                    onChange={e => setMessageText(e.target.value)}
+                    disabled={!!isOwnedByOther}
+                    onKeyDown={e => {
+                      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
+                    }}
+                  />
+                  <Button
+                    onClick={handleSend}
+                    disabled={!messageText.trim() || sendMessage.isPending || !!isOwnedByOther}
+                    size="icon"
+                    className="h-10 w-10 flex-shrink-0"
+                  >
+                    <Send className="w-4 h-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Sending from <span className="font-mono text-primary">{selectedConv?.fromNumber || "no number assigned"}</span>
+                  {" · "}Shift+Enter for new line
+                </p>
+              </div>
+            </div>
+
+            {/* Notes panel */}
+            {showNotes && contactId && (
+              <div className="w-60 border-l border-border flex flex-col bg-card flex-shrink-0">
+                <div className="px-3 py-2.5 border-b border-border flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <StickyNote className="w-3.5 h-3.5 text-primary" />
+                    <span className="text-xs font-semibold">Private Notes</span>
+                  </div>
+                  <button onClick={() => setShowNotes(false)} className="text-muted-foreground hover:text-foreground text-xs">✕</button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                  {(notes as NoteType[] | undefined)?.map(note => (
+                    <div key={note.id} className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-2.5 group">
+                      <p className="text-xs text-foreground whitespace-pre-wrap">{note.body}</p>
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="text-xs text-muted-foreground">{note.agentName || "You"}</span>
+                        <button
+                          onClick={() => {
+                            deleteNote.mutate({ contactId, id: note.id });
+                            queryClient.invalidateQueries({ queryKey: getListNotesQueryKey(contactId) });
+                          }}
+                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {(!(notes as NoteType[] | undefined) || (notes as NoteType[] | undefined)!.length === 0) && (
+                    <p className="text-xs text-muted-foreground text-center py-6">No notes yet</p>
+                  )}
+                </div>
+                <div className="p-2 border-t border-border">
+                  <Textarea
+                    placeholder="Add a private note..."
+                    className="min-h-[56px] resize-none bg-background text-xs"
+                    value={newNoteText}
+                    onChange={e => setNewNoteText(e.target.value)}
+                  />
+                  <Button
+                    size="sm"
+                    className="w-full mt-1.5 h-7 text-xs"
+                    onClick={handleAddNote}
+                    disabled={!newNoteText.trim() || createNote.isPending}
+                  >
+                    Add Note
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
