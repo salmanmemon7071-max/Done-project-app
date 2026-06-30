@@ -194,26 +194,34 @@ export default function ConversationsPage() {
     );
   }
 
-  function handleNewChat() {
-    if (!newPhone.trim()) return;
-    let raw = newPhone.trim().replace(/[\s\-().]/g, ""); // strip spaces/dashes
+  function formatPhone(input: string): string | null {
+    const raw = input.trim().replace(/[\s\-().]/g, "");
+    if (!raw) return null;
     let phone: string;
     if (raw.startsWith("+")) {
       phone = raw;
-    } else if (raw.length === 10 && /^\d+$/.test(raw)) {
-      // 10-digit US/Canada number — prepend +1
-      phone = `+1${raw}`;
-    } else if (raw.startsWith("1") && raw.length === 11) {
-      // 11 digits starting with 1 — US/Canada
-      phone = `+${raw}`;
+    } else if (/^\d{10}$/.test(raw)) {
+      phone = `+1${raw}`; // US/Canada 10-digit
+    } else if (/^1\d{10}$/.test(raw)) {
+      phone = `+${raw}`; // US/Canada with leading 1
+    } else if (/^\d{11,14}$/.test(raw)) {
+      phone = `+${raw}`; // international without +
     } else {
-      phone = `+${raw}`;
+      return null; // can't determine
     }
-    // Validate E.164: + followed by 7-15 digits
-    if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
+    // Must match E.164 strictly: + then 7-15 digits total
+    return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null;
+  }
+
+  const previewPhone = formatPhone(newPhone);
+
+  function handleNewChat() {
+    if (!newPhone.trim()) return;
+    const phone = formatPhone(newPhone);
+    if (!phone) {
       toast({
-        title: "Galat number format",
-        description: "Phone number E.164 format mein hona chahiye, e.g. +12025551234 (US) ya +923001234567 (PK)",
+        title: "Galat number",
+        description: "US/Canada: 10 digits likhein (e.g. 3197107051). Pakistan: +923001234567",
         variant: "destructive",
       });
       return;
@@ -293,17 +301,24 @@ export default function ConversationsPage() {
         </div>
 
         {/* New chat */}
-        <div className="p-2 border-b border-border flex gap-1.5">
-          <Input
-            placeholder="10 digits ya +1xxxxxxxxxx"
-            className="h-7 text-xs bg-background flex-1 min-w-0"
-            value={newPhone}
-            onChange={e => setNewPhone(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && handleNewChat()}
-          />
-          <Button size="icon" className="h-7 w-7 flex-shrink-0" onClick={handleNewChat} title="Start new chat">
-            <Plus className="w-3.5 h-3.5" />
-          </Button>
+        <div className="p-2 border-b border-border space-y-1">
+          <div className="flex gap-1.5">
+            <Input
+              placeholder="3197107051 ya +13197107051"
+              className="h-7 text-xs bg-background flex-1 min-w-0"
+              value={newPhone}
+              onChange={e => setNewPhone(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && handleNewChat()}
+            />
+            <Button size="icon" className="h-7 w-7 flex-shrink-0" onClick={handleNewChat} title="Start new chat">
+              <Plus className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+          {newPhone.trim() && (
+            <p className={`text-xs px-1 ${previewPhone ? "text-green-500" : "text-red-400"}`}>
+              {previewPhone ? `✓ Dial: ${previewPhone}` : "✗ Adhoora number — US: 10 digits, PK: +923xxxxxxxxx"}
+            </p>
+          )}
         </div>
 
         {/* List */}
