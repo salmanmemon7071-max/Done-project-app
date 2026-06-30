@@ -59,6 +59,31 @@ router.get("/settings/telnyx", requireAuth, async (req, res) => {
   });
 });
 
+router.post("/phones/sync-telnyx", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+  const [setting] = await db.select().from(settingsTable).where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
+  if (!setting?.value) { res.status(400).json({ error: "Telnyx API key not configured" }); return; }
+  try {
+    const response = await fetch("https://api.telnyx.com/v2/phone_numbers?page[size]=50", {
+      headers: { "Authorization": `Bearer ${setting.value}` }
+    });
+    const json = await response.json() as { data?: { phone_number: string; status: string }[] };
+    const telnyxNumbers = json.data ?? [];
+    let added = 0;
+    for (const n of telnyxNumbers) {
+      const existing = await db.select().from(phonesTable).where(eq(phonesTable.number, n.phone_number)).limit(1);
+      if (!existing[0]) {
+        await db.insert(phonesTable).values({ number: n.phone_number });
+        added++;
+      }
+    }
+    await logActivity(req.user!.id, "sync_phones", `Synced ${added} new number(s) from Telnyx`);
+    res.json({ synced: added, total: telnyxNumbers.length });
+  } catch (err) {
+    console.error("Telnyx sync error:", err);
+    res.status(500).json({ error: "Failed to sync from Telnyx" });
+  }
+});
+
 router.post("/settings/telnyx", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
   const { apiKey } = req.body;
   if (!apiKey) { res.status(400).json({ error: "apiKey required" }); return; }
