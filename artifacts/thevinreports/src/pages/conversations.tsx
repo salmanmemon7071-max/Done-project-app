@@ -196,7 +196,19 @@ export default function ConversationsPage() {
 
   function handleNewChat() {
     if (!newPhone.trim()) return;
-    const phone = newPhone.trim().startsWith("+") ? newPhone.trim() : `+${newPhone.trim()}`;
+    let raw = newPhone.trim().replace(/[\s\-().]/g, ""); // strip spaces/dashes
+    let phone: string;
+    if (raw.startsWith("+")) {
+      phone = raw;
+    } else if (raw.length === 10 && /^\d+$/.test(raw)) {
+      // 10-digit US/Canada number — prepend +1
+      phone = `+1${raw}`;
+    } else if (raw.startsWith("1") && raw.length === 11) {
+      // 11 digits starting with 1 — US/Canada
+      phone = `+${raw}`;
+    } else {
+      phone = `+${raw}`;
+    }
     // Validate E.164: + followed by 7-15 digits
     if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
       toast({
@@ -283,7 +295,7 @@ export default function ConversationsPage() {
         {/* New chat */}
         <div className="p-2 border-b border-border flex gap-1.5">
           <Input
-            placeholder="+1234567890"
+            placeholder="10 digits ya +1xxxxxxxxxx"
             className="h-7 text-xs bg-background flex-1 min-w-0"
             value={newPhone}
             onChange={e => setNewPhone(e.target.value)}
