@@ -24,7 +24,7 @@ type ConvType = {
   id: number; contactPhone: string; contactName?: string | null;
   lastMessage?: string | null; lastMessageAt?: string | null;
   unreadCount: number; isRead: boolean; contactId?: number | null;
-  ownerAgentId?: number | null;
+  assignedAgentId?: number | null;
   assignedAgent?: { username: string; name?: string | null } | null;
 };
 
@@ -118,7 +118,7 @@ export default function ConversationsPage() {
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
 
-  const isOwnedByOther = user?.role === "agent" && selectedConv?.ownerAgentId && selectedConv.ownerAgentId !== user.id;
+  const isOwnedByOther = user?.role === "agent" && selectedConv?.assignedAgentId && selectedConv.assignedAgentId !== user.id;
 
   // Real-time socket
   useEffect(() => {
