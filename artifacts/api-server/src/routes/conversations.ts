@@ -60,6 +60,10 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
 router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
   const { contactPhone, fromNumber } = req.body;
   if (!contactPhone) { res.status(400).json({ error: "contactPhone required" }); return; }
+  if (!/^\+[1-9]\d{6,14}$/.test(contactPhone)) {
+    res.status(400).json({ error: "Invalid phone number. Use E.164 format e.g. +12025551234" });
+    return;
+  }
 
   const existing = await db.select().from(conversationsTable)
     .where(eq(conversationsTable.contactPhone, contactPhone)).limit(1);

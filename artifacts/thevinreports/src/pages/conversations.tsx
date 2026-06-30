@@ -197,6 +197,15 @@ export default function ConversationsPage() {
   function handleNewChat() {
     if (!newPhone.trim()) return;
     const phone = newPhone.trim().startsWith("+") ? newPhone.trim() : `+${newPhone.trim()}`;
+    // Validate E.164: + followed by 7-15 digits
+    if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
+      toast({
+        title: "Galat number format",
+        description: "Phone number E.164 format mein hona chahiye, e.g. +12025551234 (US) ya +923001234567 (PK)",
+        variant: "destructive",
+      });
+      return;
+    }
     createConversation.mutate(
       { data: { contactPhone: phone } },
       {
@@ -204,6 +213,10 @@ export default function ConversationsPage() {
           setNewPhone("");
           setSelectedId(conv.id);
           queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+        },
+        onError: (err: unknown) => {
+          const msg = (err as { data?: { error?: string } })?.data?.error || "Conversation create nahi hua";
+          toast({ title: "Error", description: msg, variant: "destructive" });
         },
       },
     );
