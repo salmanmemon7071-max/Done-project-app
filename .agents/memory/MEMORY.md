@@ -1,0 +1,1 @@
+- [Telnyx two-way SMS](telnyx-two-way-sms.md) — inbound never arrives if messaging profile has alpha_sender set; clear it with empty string (null=400).
