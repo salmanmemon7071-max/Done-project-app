@@ -63,16 +63,28 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
 
   if (settings?.value && conv.fromNumber && conv.contactPhone) {
     try {
-      const Telnyx = (await import("telnyx")).default;
-      const telnyx = Telnyx(settings.value);
-      const telnyxMsg = await telnyx.messages.create({
-        from: conv.fromNumber,
-        to: conv.contactPhone,
-        text: body,
+      const resp = await fetch("https://api.telnyx.com/v2/messages", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${settings.value}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: conv.fromNumber,
+          to: conv.contactPhone,
+          text: body,
+        }),
       });
-      telnyxMessageId = telnyxMsg.data?.id ?? null;
-      msgStatus = "sent";
-    } catch {
+      const json = await resp.json() as { data?: { id?: string }; errors?: unknown[] };
+      if (!resp.ok) {
+        console.error("Telnyx send error:", JSON.stringify(json));
+        msgStatus = "failed";
+      } else {
+        telnyxMessageId = json.data?.id ?? null;
+        msgStatus = "sent";
+      }
+    } catch (err: unknown) {
+      console.error("Telnyx send error:", err);
       msgStatus = "failed";
     }
   }

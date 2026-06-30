@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { conversationsTable, contactsTable, usersTable, ownershipTable } from "@workspace/db";
+import { conversationsTable, contactsTable, usersTable, ownershipTable, phonesTable } from "@workspace/db";
 import { eq, desc, like, and, or, gt } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 
@@ -74,8 +74,21 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
     [contact] = await db.insert(contactsTable).values({ phone: contactPhone }).returning();
   }
 
+  // Auto-assign phone number: prefer agent's assigned number, else any available
+  let resolvedFromNumber = fromNumber || null;
+  if (!resolvedFromNumber) {
+    const agentPhone = await db.select().from(phonesTable)
+      .where(eq(phonesTable.assignedAgentId, req.user!.id)).limit(1);
+    if (agentPhone[0]) {
+      resolvedFromNumber = agentPhone[0].number;
+    } else {
+      const anyPhone = await db.select().from(phonesTable).limit(1);
+      if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
+    }
+  }
+
   const [conv] = await db.insert(conversationsTable).values({
-    contactPhone, contactId: contact.id, fromNumber: fromNumber || null,
+    contactPhone, contactId: contact.id, fromNumber: resolvedFromNumber,
     assignedAgentId: req.user!.id,
   }).returning();
   res.json(await formatConversation(conv));
