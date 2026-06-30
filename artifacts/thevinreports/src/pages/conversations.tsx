@@ -2,9 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import {
   useListConversations, useGetMessages, useSendMessage,
   useMarkConversationRead, useCreateConversation,
-  useListNotes, useCreateNote, useDeleteNote,
+  useListNotes, useCreateNote, useDeleteNote, useListPhones,
   getListConversationsQueryKey, getGetMessagesQueryKey, getListNotesQueryKey,
 } from "@workspace/api-client-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { getSocket } from "@/lib/socket";
@@ -24,7 +25,7 @@ type ConvType = {
   id: number; contactPhone: string; contactName?: string | null;
   lastMessage?: string | null; lastMessageAt?: string | null;
   unreadCount: number; isRead: boolean; contactId?: number | null;
-  assignedAgentId?: number | null;
+  assignedAgentId?: number | null; fromNumber?: string | null;
   assignedAgent?: { username: string; name?: string | null } | null;
 };
 
@@ -135,6 +136,29 @@ export default function ConversationsPage() {
   const createConversation = useCreateConversation();
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
+  const { data: phones } = useListPhones();
+
+  // Phones this user can send from: admin sees all, agent sees own assigned
+  const availablePhones = (phones as { id: number; number: string; assignedAgentId: number | null }[] | undefined)?.filter(
+    p => user?.role === "admin" || p.assignedAgentId === user?.id || p.assignedAgentId === null
+  ) ?? [];
+
+  async function handleChangeFromNumber(fromNumber: string) {
+    if (!selectedId) return;
+    try {
+      const token = localStorage.getItem("auth_token");
+      const res = await fetch(`/api/conversations/${selectedId}/from-number`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ fromNumber }),
+      });
+      if (!res.ok) throw new Error();
+      queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      toast({ title: "Number badal gaya", description: `Ab is number se SMS jaega: ${fromNumber}` });
+    } catch {
+      toast({ title: "Error", description: "Number change nahi hua", variant: "destructive" });
+    }
+  }
 
   const isOwnedByOther = user?.role === "agent" && selectedConv?.assignedAgentId && selectedConv.assignedAgentId !== user.id;
 
@@ -441,10 +465,31 @@ export default function ConversationsPage() {
                     <Send className="w-4 h-4" />
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1.5">
-                  Sending from <span className="font-mono text-primary">{selectedConv?.fromNumber || "no number assigned"}</span>
-                  {" · "}Shift+Enter for new line
-                </p>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="text-xs text-muted-foreground">Bhej rahe hain is number se:</span>
+                  <Select
+                    value={selectedConv?.fromNumber || ""}
+                    onValueChange={handleChangeFromNumber}
+                    disabled={!!isOwnedByOther}
+                  >
+                    <SelectTrigger className="h-6 text-xs w-auto gap-1.5 px-2 py-0 border-primary/40">
+                      <Phone className="w-3 h-3 text-primary" />
+                      <SelectValue placeholder="Number chunein" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availablePhones.length === 0 ? (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground">Koi number available nahi</div>
+                      ) : (
+                        availablePhones.map(p => (
+                          <SelectItem key={p.id} value={p.number} className="text-xs font-mono">
+                            {p.number}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-xs text-muted-foreground">· Shift+Enter = nai line</span>
+                </div>
               </div>
             </div>
 

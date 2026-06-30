@@ -106,6 +106,20 @@ router.get("/conversations/:id", requireAuth, async (req, res) => {
   res.json(await formatConversation(conv));
 });
 
+router.post("/conversations/:id/from-number", requireAuth, async (req: AuthRequest, res) => {
+  const id = parseInt(req.params.id);
+  const { fromNumber } = req.body;
+  if (!fromNumber) { res.status(400).json({ error: "fromNumber required" }); return; }
+  // Verify the number exists in phones table
+  const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, fromNumber)).limit(1);
+  if (!phone) { res.status(400).json({ error: "Phone number not found" }); return; }
+  const [conv] = await db.update(conversationsTable)
+    .set({ fromNumber, phoneNumberId: phone.id })
+    .where(eq(conversationsTable.id, id)).returning();
+  if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(await formatConversation(conv));
+});
+
 router.post("/conversations/:id/read", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   await db.update(conversationsTable).set({ isRead: true, unreadCount: 0 }).where(eq(conversationsTable.id, id));
