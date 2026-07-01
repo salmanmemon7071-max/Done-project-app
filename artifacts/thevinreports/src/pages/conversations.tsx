@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   useListConversations, useGetMessages, useSendMessage,
-  useMarkConversationRead, useCreateConversation,
+  useMarkConversationRead,
   useListNotes, useCreateNote, useDeleteNote, useListPhones,
   getListConversationsQueryKey, getGetMessagesQueryKey, getListNotesQueryKey,
 } from "@workspace/api-client-react";
@@ -49,6 +49,9 @@ function ConvItem({ conv, active, onClick }: { conv: ConvType; active: boolean; 
           <span className="text-xs text-muted-foreground whitespace-nowrap">{time}</span>
         </div>
         <p className="text-xs text-muted-foreground truncate mt-0.5">{conv.lastMessage || "No messages yet"}</p>
+        {conv.fromNumber && (
+          <p className="text-[10px] text-muted-foreground/70 mt-0.5 truncate font-mono">via {conv.fromNumber}</p>
+        )}
         {conv.assignedAgent && (
           <p className="text-xs text-primary/70 mt-0.5 truncate">@{conv.assignedAgent.name || conv.assignedAgent.username}</p>
         )}
@@ -114,6 +117,7 @@ export default function ConversationsPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [messageText, setMessageText] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newFromNumber, setNewFromNumber] = useState("");
   const [newNoteText, setNewNoteText] = useState("");
   const [showNotes, setShowNotes] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -133,7 +137,6 @@ export default function ConversationsPage() {
 
   const sendMessage = useSendMessage();
   const markRead = useMarkConversationRead();
-  const createConversation = useCreateConversation();
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
   const { data: phones } = useListPhones();
@@ -143,24 +146,15 @@ export default function ConversationsPage() {
     p => user?.role === "admin" || p.assignedAgentId === user?.id || p.assignedAgentId === null
   ) ?? [];
 
-  async function handleChangeFromNumber(fromNumber: string) {
-    if (!selectedId) return;
-    try {
-      const token = localStorage.getItem("auth_token");
-      const res = await fetch(`/api/conversations/${selectedId}/from-number`, {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ fromNumber }),
-      });
-      if (!res.ok) throw new Error();
-      queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-      toast({ title: "Number badal gaya", description: `Ab is number se SMS jaega: ${fromNumber}` });
-    } catch {
-      toast({ title: "Error", description: "Number change nahi hua", variant: "destructive" });
-    }
-  }
-
   const isOwnedByOther = user?.role === "agent" && selectedConv?.assignedAgentId && selectedConv.assignedAgentId !== user.id;
+
+  // Default the "new chat" from-number to the first available number.
+  useEffect(() => {
+    if (!newFromNumber && availablePhones.length > 0) {
+      setNewFromNumber(availablePhones[0].number);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availablePhones.length]);
 
   // Real-time socket
   useEffect(() => {
@@ -250,20 +244,24 @@ export default function ConversationsPage() {
       });
       return;
     }
-    createConversation.mutate(
-      { data: { contactPhone: phone } },
-      {
-        onSuccess: (conv: { id: number }) => {
-          setNewPhone("");
-          setSelectedId(conv.id);
-          queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-        },
-        onError: (err: unknown) => {
-          const msg = (err as { data?: { error?: string } })?.data?.error || "Conversation create nahi hua";
-          toast({ title: "Error", description: msg, variant: "destructive" });
-        },
-      },
-    );
+    (async () => {
+      try {
+        const token = localStorage.getItem("auth_token");
+        const res = await fetch(`/api/conversations`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ contactPhone: phone, fromNumber: newFromNumber || undefined }),
+        });
+        const conv = await res.json();
+        if (!res.ok) throw new Error(conv?.error || "Conversation create nahi hua");
+        setNewPhone("");
+        setSelectedId(conv.id);
+        queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      } catch (err: unknown) {
+        const msg = (err as Error)?.message || "Conversation create nahi hua";
+        toast({ title: "Error", description: msg, variant: "destructive" });
+      }
+    })();
   }
 
   function handleAddNote() {
@@ -338,6 +336,19 @@ export default function ConversationsPage() {
               <Plus className="w-3.5 h-3.5" />
             </Button>
           </div>
+          {availablePhones.length > 0 && (
+            <Select value={newFromNumber} onValueChange={setNewFromNumber}>
+              <SelectTrigger className="h-7 text-xs w-full gap-1.5 px-2 border-primary/40" title="Kis number se bhejein">
+                <Phone className="w-3 h-3 text-primary flex-shrink-0" />
+                <SelectValue placeholder="Kis number se bhejein?" />
+              </SelectTrigger>
+              <SelectContent>
+                {availablePhones.map(p => (
+                  <SelectItem key={p.id} value={p.number} className="text-xs font-mono">{p.number}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {newPhone.trim() && (
             <p className={`text-xs px-1 ${previewPhone ? "text-green-500" : "text-red-400"}`}>
               {previewPhone ? `✓ Dial: ${previewPhone}` : "✗ Adhoora number — US: 10 digits, PK: +923xxxxxxxxx"}
@@ -467,27 +478,10 @@ export default function ConversationsPage() {
                 </div>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                   <span className="text-xs text-muted-foreground">Bhej rahe hain is number se:</span>
-                  <Select
-                    value={selectedConv?.fromNumber || ""}
-                    onValueChange={handleChangeFromNumber}
-                    disabled={!!isOwnedByOther}
-                  >
-                    <SelectTrigger className="h-6 text-xs w-auto gap-1.5 px-2 py-0 border-primary/40">
-                      <Phone className="w-3 h-3 text-primary" />
-                      <SelectValue placeholder="Number chunein" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availablePhones.length === 0 ? (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground">Koi number available nahi</div>
-                      ) : (
-                        availablePhones.map(p => (
-                          <SelectItem key={p.id} value={p.number} className="text-xs font-mono">
-                            {p.number}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
+                  <span className="flex items-center gap-1 text-xs font-mono text-primary border border-primary/40 rounded px-2 py-0.5">
+                    <Phone className="w-3 h-3" />
+                    {selectedConv?.fromNumber || "—"}
+                  </span>
                   <span className="text-xs text-muted-foreground">· Shift+Enter = nai line</span>
                 </div>
               </div>

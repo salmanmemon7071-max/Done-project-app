@@ -1,10 +1,13 @@
-import { pgTable, serial, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, boolean, integer, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+// A conversation is identified by the pair (fromNumber, contactPhone):
+// the SAME our-number + same customer maps to one conversation, while a
+// DIFFERENT our-number + same customer becomes a separate conversation.
 export const conversationsTable = pgTable("conversations", {
   id: serial("id").primaryKey(),
-  contactPhone: text("contact_phone").notNull().unique(),
+  contactPhone: text("contact_phone").notNull(),
   contactId: integer("contact_id"),
   assignedAgentId: integer("assigned_agent_id"),
   phoneNumberId: integer("phone_number_id"),
@@ -15,7 +18,9 @@ export const conversationsTable = pgTable("conversations", {
   isRead: boolean("is_read").notNull().default(true),
   isBlocked: boolean("is_blocked").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => ({
+  contactFromUnique: uniqueIndex("conversations_contact_from_unique").on(t.contactPhone, t.fromNumber),
+}));
 
 export const insertConversationSchema = createInsertSchema(conversationsTable).omit({ id: true, createdAt: true });
 export type InsertConversation = z.infer<typeof insertConversationSchema>;

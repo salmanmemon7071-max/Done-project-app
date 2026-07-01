@@ -1,3 +1,7 @@
-- [Telnyx two-way SMS](telnyx-two-way-sms.md) — inbound silently dropped when messaging profile webhook_api_version=1 but handler expects v2; set profile to v2 (+ clear alpha_sender).
-- [Wallet billing](wallet-billing.md) — money columns need numeric(12,4) for $0.007/part rate; per-part SMS billing in/out; agent ledger must be filtered server-side to recharge-only.
-- [Dev vs prod DB](dev-prod-db.md) — prod (autoscale) DB is SEPARATE from dev; executeSql prod is READ-ONLY; changes need re-publish to reach production.
+# Memory Index
+
+- [Conversation identity](conversation-identity.md) — conversations keyed by (fromNumber, contactPhone) pair; agents may only use own/unassigned numbers; from-number "chat transfer" feature removed on purpose.
+- [Wallet & billing](wallet-billing.md) — per-part SMS + flat MMS rates, recharge-only agent history, negative-balance rules.
+- [Telnyx two-way SMS](telnyx-two-way-sms.md) — webhook versions (v1/v2), inbound/outbound send flow.
+- [Dev/prod DB separation](dev-prod-db.md) — dev DB separate from autoscale prod; changes need re-publish; executeSql prod is read-only.
+- [Tool output scrambling](tool-output-obfuscation.md) — grep/bash/explore TEXT output scrambles identifiers (switch→ln, transfer→n); trust read/edit, not grep.

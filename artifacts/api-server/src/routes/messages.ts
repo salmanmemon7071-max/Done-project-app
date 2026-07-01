@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import {
   messagesTable, conversationsTable, contactsTable,
-  settingsTable, walletsTable, walletTransactionsTable, ownershipTable
+  settingsTable, walletsTable, walletTransactionsTable, ownershipTable, phonesTable
 } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
@@ -41,6 +41,17 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
       .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
     if (contact?.ownerAgentId && contact.ownerAgentId !== req.user!.id) {
       res.status(403).json({ error: "This customer is assigned to another agent." });
+      return;
+    }
+  }
+
+  // Defense-in-depth: a non-admin agent may only send from their own assigned
+  // number or an unassigned (shared) number — never impersonate another agent.
+  if (req.user!.role !== "admin" && conv.fromNumber) {
+    const [phone] = await db.select().from(phonesTable)
+      .where(eq(phonesTable.number, conv.fromNumber)).limit(1);
+    if (phone && phone.assignedAgentId !== null && phone.assignedAgentId !== req.user!.id) {
+      res.status(403).json({ error: "You are not allowed to send from this number." });
       return;
     }
   }

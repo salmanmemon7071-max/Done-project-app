@@ -4,7 +4,7 @@ import {
   messagesTable, conversationsTable, contactsTable, blockedNumbersTable,
   walletsTable, walletTransactionsTable
 } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost, MMS_RATE, isMmsPayload } from "../lib/billing.js";
 
@@ -46,8 +46,12 @@ router.post("/webhook/telnyx", async (req, res) => {
         [contact] = await db.insert(contactsTable).values({ phone: from }).returning();
       }
 
-      // Find or create conversation
-      let conv = (await db.select().from(conversationsTable).where(eq(conversationsTable.contactPhone, from)).limit(1))[0];
+      // Find or create conversation, keyed by the (our-number, customer) pair:
+      // an inbound message to a specific one of our numbers belongs to that
+      // number's conversation; if none exists yet, create a new one.
+      let conv = (await db.select().from(conversationsTable)
+        .where(and(eq(conversationsTable.contactPhone, from), eq(conversationsTable.fromNumber, to)))
+        .limit(1))[0];
       if (!conv) {
         [conv] = await db.insert(conversationsTable).values({
           contactPhone: from, contactId: contact.id, fromNumber: to,

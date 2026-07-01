@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { conversationsTable, contactsTable, usersTable, ownershipTable, phonesTable } from "@workspace/db";
-import { eq, desc, like, and, or, gt } from "drizzle-orm";
+import { conversationsTable, contactsTable, usersTable, phonesTable } from "@workspace/db";
+import { eq, desc, and, isNull } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 
 const router = Router();
@@ -66,8 +66,38 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
     return;
   }
 
+  // Resolve which of our numbers this chat sends from:
+  // prefer the requested one, else the agent's assigned number, else any available.
+  let resolvedFromNumber = fromNumber || null;
+  if (resolvedFromNumber) {
+    // Validate a client-provided number: it must exist, and a non-admin agent
+    // may only use their own assigned number or an unassigned (shared) number.
+    const [phone] = await db.select().from(phonesTable)
+      .where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
+    if (!phone) { res.status(400).json({ error: "Phone number not found" }); return; }
+    if (req.user!.role !== "admin" && phone.assignedAgentId !== null && phone.assignedAgentId !== req.user!.id) {
+      res.status(403).json({ error: "You are not allowed to use this number." }); return;
+    }
+  } else {
+    const agentPhone = await db.select().from(phonesTable)
+      .where(eq(phonesTable.assignedAgentId, req.user!.id)).limit(1);
+    if (agentPhone[0]) {
+      resolvedFromNumber = agentPhone[0].number;
+    } else {
+      const anyPhone = await db.select().from(phonesTable).limit(1);
+      if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
+    }
+  }
+
+  // A conversation is identified by the (fromNumber, contactPhone) pair.
+  // Same our-number + same customer → reuse; different our-number → new chat.
   const existing = await db.select().from(conversationsTable)
-    .where(eq(conversationsTable.contactPhone, contactPhone)).limit(1);
+    .where(and(
+      eq(conversationsTable.contactPhone, contactPhone),
+      resolvedFromNumber
+        ? eq(conversationsTable.fromNumber, resolvedFromNumber)
+        : isNull(conversationsTable.fromNumber),
+    )).limit(1);
   if (existing[0]) {
     res.json(await formatConversation(existing[0]));
     return;
@@ -77,19 +107,6 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
   let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, contactPhone)).limit(1))[0];
   if (!contact) {
     [contact] = await db.insert(contactsTable).values({ phone: contactPhone }).returning();
-  }
-
-  // Auto-assign phone number: prefer agent's assigned number, else any available
-  let resolvedFromNumber = fromNumber || null;
-  if (!resolvedFromNumber) {
-    const agentPhone = await db.select().from(phonesTable)
-      .where(eq(phonesTable.assignedAgentId, req.user!.id)).limit(1);
-    if (agentPhone[0]) {
-      resolvedFromNumber = agentPhone[0].number;
-    } else {
-      const anyPhone = await db.select().from(phonesTable).limit(1);
-      if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
-    }
   }
 
   const [conv] = await db.insert(conversationsTable).values({
@@ -102,20 +119,6 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
 router.get("/conversations/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id);
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
-  if (!conv) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(await formatConversation(conv));
-});
-
-router.post("/conversations/:id/from-number", requireAuth, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
-  const { fromNumber } = req.body;
-  if (!fromNumber) { res.status(400).json({ error: "fromNumber required" }); return; }
-  // Verify the number exists in phones table
-  const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, fromNumber)).limit(1);
-  if (!phone) { res.status(400).json({ error: "Phone number not found" }); return; }
-  const [conv] = await db.update(conversationsTable)
-    .set({ fromNumber, phoneNumberId: phone.id })
-    .where(eq(conversationsTable.id, id)).returning();
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   res.json(await formatConversation(conv));
 });
