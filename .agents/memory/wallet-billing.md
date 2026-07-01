@@ -20,6 +20,12 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Detect via isMmsPayload: payload.type === "MMS" OR payload.media[] non-empty (Telnyx inbound webhook).
 - Inbound MMS with no caption has empty text → store body "[Picture]" placeholder (media display not built yet).
 
+# Zero-balance & negative wallets
+- Outbound send is BLOCKED when agent balance <= 0 (precheck returns 402). Agent cannot send while broke/negative.
+- Deductions (outbound SMS, inbound SMS/MMS) do NOT clamp at 0 — wallet may go NEGATIVE so the agent's debt is visible.
+- **Why:** user wants incoming messages always received & charged even at zero balance; admin recharge later nets against the negative.
+- Recharge caps at 500 (Math.min), which still works from a negative starting balance.
+
 # Agent ledger visibility (must be server-side)
 - Agents must NOT see deductions/usage/notes/balances — only admin deposits (type==="recharge").
 - **Why:** hiding it only in the frontend still leaks the full ledger via the network response/devtools.

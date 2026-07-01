@@ -87,7 +87,8 @@ router.post("/webhook/telnyx", async (req, res) => {
           const note = isMms
             ? `MMS received (picture) in conversation ${conv.id}`
             : `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`;
-          const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
+          // Inbound is always charged even at zero balance — wallet may go negative.
+          const newBalance = parseFloat(wallet.balance) - cost;
           await db.update(walletsTable).set({
             balance: String(newBalance),
             totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),

@@ -49,7 +49,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
   if (req.user!.role === "agent") {
     const [wallet] = await db.select().from(walletsTable)
       .where(eq(walletsTable.userId, req.user!.id)).limit(1);
-    if (wallet && parseFloat(wallet.balance) <= 0) {
+    if (!wallet || parseFloat(wallet.balance) <= 0) {
       res.status(402).json({ error: "Insufficient wallet balance to send SMS." });
       return;
     }
@@ -122,7 +122,8 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     if (wallet) {
       const parts = computeParts(body, telnyxParts);
       const cost = smsCost(parts);
-      const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
+      // Allow the balance to go negative — the agent may owe for the last message.
+      const newBalance = parseFloat(wallet.balance) - cost;
       await db.update(walletsTable).set({
         balance: String(newBalance),
         totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),
