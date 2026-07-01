@@ -77,7 +77,7 @@ router.post("/webhook/telnyx", async (req, res) => {
         agentId: null, telnyxMessageId: msg.telnyxMessageId, createdAt: msg.createdAt.toISOString(),
       };
 
-      emitNewMessage(conv.id, formatted);
+      await emitNewMessage(conv.id, formatted, conv.fromNumber);
 
       // Charge the owning agent for the received message.
       // MMS (picture/media) is a flat rate; SMS is per part (same rate as outbound).

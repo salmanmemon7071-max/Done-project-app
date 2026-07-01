@@ -142,9 +142,9 @@ export default function ConversationsPage() {
   const deleteNote = useDeleteNote();
   const { data: phones } = useListPhones();
 
-  // Phones this user can send from: admin sees all, agent sees own assigned
+  // Phones this user can send from: admin sees all, agent sees ONLY their own assigned numbers
   const availablePhones = (phones as { id: number; number: string; assignedAgentId: number | null }[] | undefined)?.filter(
-    p => user?.role === "admin" || p.assignedAgentId === user?.id || p.assignedAgentId === null
+    p => user?.role === "admin" || p.assignedAgentId === user?.id
   ) ?? [];
 
   const isOwnedByOther = user?.role === "agent" && selectedConv?.assignedAgentId && selectedConv.assignedAgentId !== user.id;
@@ -159,7 +159,7 @@ export default function ConversationsPage() {
 
   // Real-time socket
   useEffect(() => {
-    const socket = getSocket(user?.id);
+    const socket = getSocket();
     const handleNewMsg = (msg: { conversationId: number }) => {
       queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(msg.conversationId) });
       queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
@@ -188,7 +188,7 @@ export default function ConversationsPage() {
   }, [messages]);
 
   function handleSelectConv(id: number) {
-    const socket = getSocket(user?.id);
+    const socket = getSocket();
     if (selectedId) socket.emit("leave_conversation", selectedId);
     socket.emit("join_conversation", id);
     setSelectedId(id);

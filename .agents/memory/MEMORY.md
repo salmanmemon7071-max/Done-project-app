@@ -1,6 +1,6 @@
 # Memory Index
 
-- [Conversation identity](conversation-identity.md) — conversations keyed by (fromNumber, contactPhone) pair; agents may only use own/unassigned numbers; from-number "chat transfer" feature removed on purpose.
+- [Conversation identity & ownership](conversation-identity.md) — keyed by (fromNumber, contactPhone) pair; ownership = the number's assigned agent; agents are own-number-only across REST + sockets.
 - [Wallet & billing](wallet-billing.md) — per-part SMS + flat MMS rates, recharge-only agent history, negative-balance rules.
 - [Telnyx two-way SMS](telnyx-two-way-sms.md) — webhook versions (v1/v2), inbound/outbound send flow.
 - [Dev/prod DB separation](dev-prod-db.md) — dev DB separate from autoscale prod; changes need re-publish; executeSql prod is read-only.

@@ -7,13 +7,20 @@ import {
 import { eq, desc } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
+import { agentOwnsNumber } from "../lib/authz.js";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost } from "../lib/billing.js";
 
 const router = Router();
 
-router.get("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+router.get("/conversations/:conversationId/messages", requireAuth, async (req: AuthRequest, res) => {
   const conversationId = parseInt(req.params.conversationId);
+  const [conv] = await db.select().from(conversationsTable)
+    .where(eq(conversationsTable.id, conversationId)).limit(1);
+  if (!conv) { res.status(404).json({ error: "Conversation not found" }); return; }
+  if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
+    res.status(403).json({ error: "You are not allowed to view this conversation." }); return;
+  }
   const msgs = await db.select().from(messagesTable)
     .where(eq(messagesTable.conversationId, conversationId))
     .orderBy(desc(messagesTable.createdAt));
@@ -45,12 +52,12 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     }
   }
 
-  // Defense-in-depth: a non-admin agent may only send from their own assigned
-  // number or an unassigned (shared) number — never impersonate another agent.
+  // Defense-in-depth: a non-admin agent may only send from their OWN assigned
+  // number — never an unassigned/shared number or another agent's number.
   if (req.user!.role !== "admin" && conv.fromNumber) {
     const [phone] = await db.select().from(phonesTable)
       .where(eq(phonesTable.number, conv.fromNumber)).limit(1);
-    if (phone && phone.assignedAgentId !== null && phone.assignedAgentId !== req.user!.id) {
+    if (phone && phone.assignedAgentId !== req.user!.id) {
       res.status(403).json({ error: "You are not allowed to send from this number." });
       return;
     }
@@ -155,7 +162,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     createdAt: msg.createdAt.toISOString(),
   };
 
-  emitNewMessage(conversationId, formatted);
+  await emitNewMessage(conversationId, formatted, conv.fromNumber);
   await logActivity(req.user!.id, "send_sms", `Sent SMS to ${conv.contactPhone}`);
 
   res.status(201).json(formatted);

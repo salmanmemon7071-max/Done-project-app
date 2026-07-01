@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { conversationsTable, contactsTable, usersTable, phonesTable } from "@workspace/db";
 import { eq, desc, and, isNull } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+import { agentOwnsNumber } from "../lib/authz.js";
 
 const router = Router();
 
@@ -35,7 +36,12 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   let convs = await db.select().from(conversationsTable).orderBy(desc(conversationsTable.lastMessageAt));
 
   if (!isAdmin) {
-    convs = convs.filter(c => c.assignedAgentId === userId || c.assignedAgentId === null);
+    // Agents only see conversations on a number assigned to them.
+    const myNumbers = new Set(
+      (await db.select().from(phonesTable).where(eq(phonesTable.assignedAgentId, userId)))
+        .map(p => p.number)
+    );
+    convs = convs.filter(c => c.fromNumber !== null && myNumbers.has(c.fromNumber));
   }
 
   if (filter === "unread") {
@@ -67,25 +73,30 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
   }
 
   // Resolve which of our numbers this chat sends from:
-  // prefer the requested one, else the agent's assigned number, else any available.
+  // prefer the requested one, else the agent's own assigned number.
+  const isAdmin = req.user!.role === "admin";
   let resolvedFromNumber = fromNumber || null;
   if (resolvedFromNumber) {
     // Validate a client-provided number: it must exist, and a non-admin agent
-    // may only use their own assigned number or an unassigned (shared) number.
+    // may only use their OWN assigned number — never an unassigned or another
+    // agent's number.
     const [phone] = await db.select().from(phonesTable)
       .where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
     if (!phone) { res.status(400).json({ error: "Phone number not found" }); return; }
-    if (req.user!.role !== "admin" && phone.assignedAgentId !== null && phone.assignedAgentId !== req.user!.id) {
+    if (!isAdmin && phone.assignedAgentId !== req.user!.id) {
       res.status(403).json({ error: "You are not allowed to use this number." }); return;
     }
   } else {
+    // No number specified: use the agent's own assigned number.
     const agentPhone = await db.select().from(phonesTable)
       .where(eq(phonesTable.assignedAgentId, req.user!.id)).limit(1);
     if (agentPhone[0]) {
       resolvedFromNumber = agentPhone[0].number;
-    } else {
+    } else if (isAdmin) {
       const anyPhone = await db.select().from(phonesTable).limit(1);
       if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
+    } else {
+      res.status(400).json({ error: "You do not have a phone number assigned. Contact an admin." }); return;
     }
   }
 
@@ -116,15 +127,23 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
   res.json(await formatConversation(conv));
 });
 
-router.get("/conversations/:id", requireAuth, async (req, res) => {
+router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id);
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+  if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
+    res.status(403).json({ error: "You are not allowed to view this conversation." }); return;
+  }
   res.json(await formatConversation(conv));
 });
 
-router.post("/conversations/:id/read", requireAuth, async (req, res) => {
+router.post("/conversations/:id/read", requireAuth, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+  if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
+    res.status(403).json({ error: "You are not allowed to modify this conversation." }); return;
+  }
   await db.update(conversationsTable).set({ isRead: true, unreadCount: 0 }).where(eq(conversationsTable.id, id));
   res.json({ message: "Marked as read" });
 });

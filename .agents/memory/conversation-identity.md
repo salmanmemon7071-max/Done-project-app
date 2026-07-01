@@ -18,3 +18,18 @@ open a separate chat (WhatsApp-per-line behavior).
 conversation" feature — that old `/conversations/:id/from-number` endpoint + its
 send-box dropdown ("chat transfer") were deliberately removed. To use a different
 number, START a new chat (New Chat has a from-number selector).
+
+## Ownership rule = the number's assigned agent (fromNumber-based)
+A conversation belongs to whoever its `fromNumber` is assigned to (`phones.assigned_agent_id`),
+NOT to `conversations.assigned_agent_id` — inbound (webhook) conversations are created with
+that column NULL, so ownership must never rely on it. Rule: an agent may only see/use numbers
+assigned to them — NOT unassigned/shared, NOT other agents'. Admins see/use everything.
+Helper: `agentOwnsNumber(agentId, fromNumber)` in `api-server/src/lib/authz.ts`.
+
+**Why:** an earlier "own OR unassigned" rule leaked shared numbers, and ID-based reads had no
+ownership gate (IDOR) exposing other agents' numbers/messages.
+**How to apply:** any endpoint OR socket event that takes a conversation/message id must gate
+non-admins with admin-or-`agentOwnsNumber(user.id, conv.fromNumber)` before read/join/emit.
+This applies to REST AND the realtime layer: Socket.IO handshake must verify a JWT (never trust
+a client-sent userId), `join_conversation` must ownership-check before joining the room, and
+`conversation_updated` must be scoped to the owner user-room + admins (never a global io.emit).

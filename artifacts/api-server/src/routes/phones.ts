@@ -16,9 +16,13 @@ async function formatPhone(p: typeof phonesTable.$inferSelect) {
   return { id: p.id, number: p.number, assignedAgentId: p.assignedAgentId, assignedAgent, createdAt: p.createdAt.toISOString() };
 }
 
-router.get("/phones", requireAuth, async (req, res) => {
-  const phones = await db.select().from(phonesTable);
-  res.json(await Promise.all(phones.map(formatPhone)));
+router.get("/phones", requireAuth, async (req: AuthRequest, res) => {
+  const all = await db.select().from(phonesTable);
+  // Agents only see numbers assigned to them; admins see every number.
+  const visible = req.user!.role === "admin"
+    ? all
+    : all.filter(p => p.assignedAgentId === req.user!.id);
+  res.json(await Promise.all(visible.map(formatPhone)));
 });
 
 router.post("/phones", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
