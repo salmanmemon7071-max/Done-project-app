@@ -1,1 +1,3 @@
 - [Telnyx two-way SMS](telnyx-two-way-sms.md) — inbound silently dropped when messaging profile webhook_api_version=1 but handler expects v2; set profile to v2 (+ clear alpha_sender).
+- [Wallet billing](wallet-billing.md) — money columns need numeric(12,4) for $0.007/part rate; per-part SMS billing in/out; agent ledger must be filtered server-side to recharge-only.
+- [Dev vs prod DB](dev-prod-db.md) — prod (autoscale) DB is SEPARATE from dev; executeSql prod is READ-ONLY; changes need re-publish to reach production.

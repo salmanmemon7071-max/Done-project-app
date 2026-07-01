@@ -73,6 +73,21 @@ router.get("/wallets/:userId/transactions", requireAuth, async (req: AuthRequest
   const txns = await db.select().from(walletTransactionsTable)
     .where(eq(walletTransactionsTable.walletId, wallet.id))
     .orderBy(desc(walletTransactionsTable.createdAt));
+
+  // Agents only see admin deposits (recharge) with minimal fields —
+  // deductions, usage, notes and balances are never exposed to agents.
+  if (req.user!.role !== "admin") {
+    res.json(
+      txns
+        .filter(t => t.type === "recharge")
+        .map(t => ({
+          id: t.id, type: t.type, amount: parseFloat(t.amount),
+          createdAt: t.createdAt.toISOString(),
+        }))
+    );
+    return;
+  }
+
   res.json(txns.map(t => ({
     id: t.id, walletId: t.walletId, type: t.type, amount: parseFloat(t.amount),
     balanceBefore: parseFloat(t.balanceBefore), balanceAfter: parseFloat(t.balanceAfter),

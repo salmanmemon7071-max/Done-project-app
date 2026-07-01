@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import {
-  messagesTable, conversationsTable, contactsTable, blockedNumbersTable
+  messagesTable, conversationsTable, contactsTable, blockedNumbersTable,
+  walletsTable, walletTransactionsTable
 } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
+import { computeParts, smsCost } from "../lib/billing.js";
 
 const router = Router();
 
@@ -68,6 +70,28 @@ router.post("/webhook/telnyx", async (req, res) => {
       };
 
       emitNewMessage(conv.id, formatted);
+
+      // Charge the owning agent for the received SMS (per part, same rate as outbound)
+      const agentId = conv.assignedAgentId ?? contact.ownerAgentId ?? null;
+      if (agentId) {
+        const [wallet] = await db.select().from(walletsTable)
+          .where(eq(walletsTable.userId, agentId)).limit(1);
+        if (wallet) {
+          const parts = computeParts(body, payload?.parts);
+          const cost = smsCost(parts);
+          const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
+          await db.update(walletsTable).set({
+            balance: String(newBalance),
+            totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),
+            totalSpent: String(parseFloat(wallet.totalSpent) + cost),
+          }).where(eq(walletsTable.id, wallet.id));
+          await db.insert(walletTransactionsTable).values({
+            walletId: wallet.id, type: "sms_usage", amount: String(cost),
+            balanceBefore: wallet.balance, balanceAfter: String(newBalance),
+            note: `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`,
+          });
+        }
+      }
     }
 
     res.json({ received: true });

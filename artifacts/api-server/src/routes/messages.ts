@@ -8,6 +8,7 @@ import { eq, desc } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
 import { emitNewMessage } from "../lib/socket.js";
+import { computeParts, smsCost } from "../lib/billing.js";
 
 const router = Router();
 
@@ -59,6 +60,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     .where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
 
   let telnyxMessageId: string | null = null;
+  let telnyxParts: number | null = null;
   let msgStatus = "sent";
 
   if (settings?.value && conv.fromNumber && conv.contactPhone) {
@@ -75,12 +77,13 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
           text: body,
         }),
       });
-      const json = await resp.json() as { data?: { id?: string }; errors?: unknown[] };
+      const json = await resp.json() as { data?: { id?: string; parts?: number }; errors?: unknown[] };
       if (!resp.ok) {
         console.error("Telnyx send error:", JSON.stringify(json));
         msgStatus = "failed";
       } else {
         telnyxMessageId = json.data?.id ?? null;
+        telnyxParts = json.data?.parts ?? null;
         msgStatus = "sent";
       }
     } catch (err: unknown) {
@@ -112,12 +115,13 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     }
   }
 
-  // Deduct from wallet
-  if (req.user!.role === "agent") {
+  // Deduct from wallet — only for a successfully sent SMS
+  if (req.user!.role === "agent" && msgStatus === "sent") {
     const [wallet] = await db.select().from(walletsTable)
       .where(eq(walletsTable.userId, req.user!.id)).limit(1);
     if (wallet) {
-      const cost = 0.01;
+      const parts = computeParts(body, telnyxParts);
+      const cost = smsCost(parts);
       const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
       await db.update(walletsTable).set({
         balance: String(newBalance),
@@ -127,7 +131,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
       await db.insert(walletTransactionsTable).values({
         walletId: wallet.id, type: "sms_usage", amount: String(cost),
         balanceBefore: wallet.balance, balanceAfter: String(newBalance),
-        note: `SMS sent in conversation ${conversationId}`,
+        note: `SMS sent (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conversationId}`,
       });
     }
   }
