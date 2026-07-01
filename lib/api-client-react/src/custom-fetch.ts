@@ -18,7 +18,13 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = () => {
   if (typeof window !== "undefined") {
-    return localStorage.getItem("auth_token");
+    // Guard against browsers that block storage ("Access is denied"): a throw
+    // here would break every API call, so fall back to no token instead.
+    try {
+      return localStorage.getItem("auth_token");
+    } catch {
+      return null;
+    }
   }
   return null;
 };

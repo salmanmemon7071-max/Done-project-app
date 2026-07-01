@@ -1,6 +1,12 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { useGetMe, getGetMeQueryKey } from "@workspace/api-client-react";
+import { useGetMe, getGetMeQueryKey, setAuthTokenGetter } from "@workspace/api-client-react";
+import { safeStorage } from "@/lib/safeStorage";
 import { useQueryClient } from "@tanstack/react-query";
+
+// Route the API client's bearer token through safeStorage so authentication
+// keeps working (in-memory) even when the browser blocks localStorage. This
+// must match the store AuthContext writes to, or blocked-storage sessions 401.
+setAuthTokenGetter(() => safeStorage.getItem("auth_token"));
 
 interface AuthUser {
   id: number;
@@ -28,7 +34,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem("auth_token"));
+  const [token, setToken] = useState<string | null>(() => safeStorage.getItem("auth_token"));
   const [user, setUser] = useState<AuthUser | null>(null);
   const queryClient = useQueryClient();
 
@@ -41,13 +47,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [me]);
 
   function login(newToken: string, newUser: AuthUser) {
-    localStorage.setItem("auth_token", newToken);
+    safeStorage.setItem("auth_token", newToken);
     setToken(newToken);
     setUser(newUser);
   }
 
   function logout() {
-    localStorage.removeItem("auth_token");
+    safeStorage.removeItem("auth_token");
     setToken(null);
     setUser(null);
     queryClient.clear();

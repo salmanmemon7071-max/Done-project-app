@@ -4,6 +4,7 @@ import {
   getListPhonesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { safeStorage } from "@/lib/safeStorage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +36,7 @@ export default function PhonesPage() {
   async function handleSyncTelnyx() {
     setSyncing(true);
     try {
-      const token = localStorage.getItem("auth_token");
+      const token = safeStorage.getItem("auth_token");
       const res = await fetch("/api/phones/sync-telnyx", {
         method: "POST",
         headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },

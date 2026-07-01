@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { safeStorage } from "@/lib/safeStorage";
 
 type Theme = "dark" | "light";
 
@@ -11,13 +12,13 @@ const ThemeContext = createContext<ThemeContextType>({ theme: "dark", toggleThem
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem("theme") as Theme | null;
+    const stored = safeStorage.getItem("theme") as Theme | null;
     return stored || "dark";
   });
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("theme", theme);
+    safeStorage.setItem("theme", theme);
   }, [theme]);
 
   function toggleTheme() {
