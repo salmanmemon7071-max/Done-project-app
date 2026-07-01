@@ -164,8 +164,11 @@ export default function ConversationsPage() {
       queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(msg.conversationId) });
       queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
     };
-    const handleConvUpdated = () => {
+    const handleConvUpdated = (payload?: { conversationId?: number }) => {
       queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      if (payload?.conversationId != null) {
+        queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(payload.conversationId) });
+      }
     };
     socket.on("new_message", handleNewMsg);
     socket.on("conversation_updated", handleConvUpdated);
