@@ -2,7 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { db } from "@workspace/db";
 import { usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { signToken } from "../lib/auth.js";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
@@ -16,7 +16,9 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
 
-  const users = await db.select().from(usersTable).where(eq(usersTable.username, username)).limit(1);
+  // Username match is case-insensitive so capitalization never blocks login.
+  const users = await db.select().from(usersTable)
+    .where(sql`lower(${usersTable.username}) = lower(${username})`).limit(1);
   const user = users[0];
 
   if (!user || user.status === "disabled") {
