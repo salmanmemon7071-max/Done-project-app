@@ -15,6 +15,11 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Inbound: charge the owning/assigned agent (assignedAgentId ?? contact.ownerAgentId).
 - Telnyx does NOT return real per-message cost via API (GET /messages cost=null); real cost only in message.finalized webhook / billing reports.
 
+# MMS billing (inbound only)
+- MMS = flat MMS_RATE ($0.10), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.
+- Detect via isMmsPayload: payload.type === "MMS" OR payload.media[] non-empty (Telnyx inbound webhook).
+- Inbound MMS with no caption has empty text → store body "[Picture]" placeholder (media display not built yet).
+
 # Agent ledger visibility (must be server-side)
 - Agents must NOT see deductions/usage/notes/balances — only admin deposits (type==="recharge").
 - **Why:** hiding it only in the frontend still leaks the full ledger via the network response/devtools.

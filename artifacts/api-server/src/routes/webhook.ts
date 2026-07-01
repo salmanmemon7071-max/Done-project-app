@@ -6,7 +6,7 @@ import {
 } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
-import { computeParts, smsCost } from "../lib/billing.js";
+import { computeParts, smsCost, MMS_RATE, isMmsPayload } from "../lib/billing.js";
 
 const router = Router();
 
@@ -27,7 +27,11 @@ router.post("/webhook/telnyx", async (req, res) => {
     if (isInbound) {
       const from = payload?.from?.phone_number ?? payload?.from;
       const to = payload?.to?.[0]?.phone_number ?? payload?.to?.phone_number ?? payload?.to;
-      const body = payload?.text ?? payload?.body ?? "";
+      const isMms = isMmsPayload(payload);
+      // MMS with no caption arrives with empty text — show a placeholder so the
+      // received picture isn't a blank message (media display comes later).
+      let body = payload?.text ?? payload?.body ?? "";
+      if (isMms && !body) body = "[Picture]";
       const telnyxMessageId = payload?.id;
 
       if (!from || !to) { res.json({ received: true }); return; }
@@ -71,14 +75,18 @@ router.post("/webhook/telnyx", async (req, res) => {
 
       emitNewMessage(conv.id, formatted);
 
-      // Charge the owning agent for the received SMS (per part, same rate as outbound)
+      // Charge the owning agent for the received message.
+      // MMS (picture/media) is a flat rate; SMS is per part (same rate as outbound).
       const agentId = conv.assignedAgentId ?? contact.ownerAgentId ?? null;
       if (agentId) {
         const [wallet] = await db.select().from(walletsTable)
           .where(eq(walletsTable.userId, agentId)).limit(1);
         if (wallet) {
           const parts = computeParts(body, payload?.parts);
-          const cost = smsCost(parts);
+          const cost = isMms ? MMS_RATE : smsCost(parts);
+          const note = isMms
+            ? `MMS received (picture) in conversation ${conv.id}`
+            : `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`;
           const newBalance = Math.max(0, parseFloat(wallet.balance) - cost);
           await db.update(walletsTable).set({
             balance: String(newBalance),
@@ -88,7 +96,7 @@ router.post("/webhook/telnyx", async (req, res) => {
           await db.insert(walletTransactionsTable).values({
             walletId: wallet.id, type: "sms_usage", amount: String(cost),
             balanceBefore: wallet.balance, balanceAfter: String(newBalance),
-            note: `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`,
+            note,
           });
         }
       }

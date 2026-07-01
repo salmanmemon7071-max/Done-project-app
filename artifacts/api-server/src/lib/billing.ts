@@ -16,3 +16,13 @@ export function computeParts(body: string, telnyxParts?: number | null): number 
 export function smsCost(parts: number): number {
   return Math.round(SMS_RATE_PER_PART * Math.max(1, parts) * 10000) / 10000;
 }
+
+// Flat rate for a received MMS (picture / media message).
+// Inbound only for now — the app does not send MMS yet.
+export const MMS_RATE = 0.10;
+
+// True when a Telnyx inbound payload carries media (i.e. it is an MMS).
+export function isMmsPayload(payload: any): boolean {
+  const media = payload?.media;
+  return payload?.type === "MMS" || (Array.isArray(media) && media.length > 0);
+}
