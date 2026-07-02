@@ -207,7 +207,7 @@ export default function ConversationsPage() {
   }
 
   function handleSend() {
-    if (!messageText.trim() || !selectedId) return;
+    if (!messageText.trim() || !selectedId || sendMessage.isPending) return;
     sendMessage.mutate(
       { conversationId: selectedId, data: { body: messageText.trim() } },
       {
@@ -566,7 +566,7 @@ export default function ConversationsPage() {
                     onChange={e => setMessageText(e.target.value)}
                     disabled={!!isOwnedByOther}
                     onKeyDown={e => {
-                      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
+                      if (e.key === "Enter" && !e.shiftKey && !e.repeat) { e.preventDefault(); handleSend(); }
                     }}
                   />
                   <Button
