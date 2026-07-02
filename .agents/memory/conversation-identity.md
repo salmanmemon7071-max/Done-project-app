@@ -33,3 +33,13 @@ non-admins with admin-or-`agentOwnsNumber(user.id, conv.fromNumber)` before read
 This applies to REST AND the realtime layer: Socket.IO handshake must verify a JWT (never trust
 a client-sent userId), `join_conversation` must ownership-check before joining the room, and
 `conversation_updated` must be scoped to the owner user-room + admins (never a global io.emit).
+
+## Deleting a conversation = admin-only + manual message delete in a txn
+DELETE /conversations/:id is admin-only (agents → 403). `messages.conversationId` has NO FK
+cascade, so you must delete the message rows first, then the conversation, INSIDE a single
+`db.transaction` (else a crash/race can orphan messages). Notes are contact-scoped (shared
+across a contact's conversations) — do NOT delete notes on conversation delete.
+**Why:** user wanted admins to remove conversations; the no-cascade schema means non-atomic
+deletes leave orphaned rows.
+**How to apply:** frontend Delete button is gated on `isAdmin`; on success clear selectedId +
+invalidate the conversations list query. Server enforces the real authz (never trust UI gate).

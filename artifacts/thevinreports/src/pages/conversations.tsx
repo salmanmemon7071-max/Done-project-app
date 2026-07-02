@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import {
   useListConversations, useGetMessages, useSendMessage,
   useMarkConversationRead,
-  useListNotes, useCreateNote, useDeleteNote, useListPhones,
+  useListNotes, useCreateNote, useDeleteNote, useListPhones, useDeleteConversation,
   getListConversationsQueryKey, getGetMessagesQueryKey, getListNotesQueryKey,
 } from "@workspace/api-client-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -140,7 +140,10 @@ export default function ConversationsPage() {
   const markRead = useMarkConversationRead();
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
+  const deleteConversation = useDeleteConversation();
   const { data: phones } = useListPhones();
+
+  const isAdmin = user?.role === "admin";
 
   // Phones this user can send from: admin sees all, agent sees ONLY their own assigned numbers
   const availablePhones = (phones as { id: number; number: string; assignedAgentId: number | null }[] | undefined)?.filter(
@@ -266,6 +269,25 @@ export default function ConversationsPage() {
         toast({ title: "Error", description: msg, variant: "destructive" });
       }
     })();
+  }
+
+  function handleDeleteConversation() {
+    if (!selectedId) return;
+    if (!window.confirm("Is conversation ko delete karein? Saare messages permanently hat jayenge.")) return;
+    deleteConversation.mutate(
+      { id: selectedId },
+      {
+        onSuccess: () => {
+          setSelectedId(null);
+          queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+          toast({ title: "Deleted", description: "Conversation delete ho gayi." });
+        },
+        onError: (err: unknown) => {
+          const msg = (err as { data?: { error?: string } })?.data?.error || "Delete nahi hua";
+          toast({ title: "Error", description: msg, variant: "destructive" });
+        },
+      },
+    );
   }
 
   function handleAddNote() {
@@ -421,6 +443,19 @@ export default function ConversationsPage() {
                 <StickyNote className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Notes</span>
               </Button>
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1.5 text-xs text-red-500 hover:text-red-600 hover:bg-red-500/10 border-red-500/30"
+                  onClick={handleDeleteConversation}
+                  disabled={deleteConversation.isPending}
+                  title="Delete conversation"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Delete</span>
+                </Button>
+              )}
             </div>
           </div>
 

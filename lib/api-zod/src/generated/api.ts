@@ -461,6 +461,16 @@ export const GetConversationResponse = zod.object({
 
 
 /**
+ * @summary Delete a conversation and its messages (admin only)
+ */
+export const DeleteConversationParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteConversationResponse = zod.void()
+
+
+/**
  * @summary Mark conversation as read
  */
 export const MarkConversationReadParams = zod.object({

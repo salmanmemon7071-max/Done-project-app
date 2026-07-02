@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { conversationsTable, contactsTable, usersTable, phonesTable } from "@workspace/db";
+import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTable } from "@workspace/db";
 import { eq, desc, and, isNull } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { agentOwnsNumber } from "../lib/authz.js";
@@ -135,6 +135,20 @@ router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
     res.status(403).json({ error: "You are not allowed to view this conversation." }); return;
   }
   res.json(await formatConversation(conv));
+});
+
+router.delete("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
+  if (req.user!.role !== "admin") {
+    res.status(403).json({ error: "Admin access required" }); return;
+  }
+  const id = parseInt(req.params.id);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) { res.status(404).json({ error: "Not found" }); return; }
+  await db.transaction(async (tx) => {
+    await tx.delete(messagesTable).where(eq(messagesTable.conversationId, id));
+    await tx.delete(conversationsTable).where(eq(conversationsTable.id, id));
+  });
+  res.status(204).end();
 });
 
 router.post("/conversations/:id/read", requireAuth, async (req: AuthRequest, res) => {
