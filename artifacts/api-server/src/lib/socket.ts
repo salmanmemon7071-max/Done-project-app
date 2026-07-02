@@ -66,13 +66,18 @@ export function getIo(): SocketIOServer | null {
 // is scoped to the owning agent + admins — never broadcast globally.
 export async function emitNewMessage(conversationId: number, message: unknown, fromNumber: string | null) {
   io?.to(`conversation:${conversationId}`).emit("new_message", message);
+  const m = message as { direction?: string; id?: number } | null;
   const owner = await ownerAgentOf(fromNumber);
-  if (owner) io?.to(`user:${owner}`).emit("conversation_updated", { conversationId });
-  io?.to("admins").emit("conversation_updated", { conversationId });
+  const payload = { conversationId, direction: m?.direction, messageId: m?.id };
+  // Union emit: a socket in BOTH the owner room and admins receives exactly ONE
+  // packet (Socket.IO dedupes across chained rooms), so no double beep/invalidate.
+  const target = owner ? io?.to(`user:${owner}`).to("admins") : io?.to("admins");
+  target?.emit("conversation_updated", payload);
 }
 
 export async function emitConversationUpdated(conversationId: number, fromNumber: string | null, data: unknown) {
   const owner = await ownerAgentOf(fromNumber);
-  if (owner) io?.to(`user:${owner}`).emit("conversation_updated", { conversationId, ...data as object });
-  io?.to("admins").emit("conversation_updated", { conversationId, ...data as object });
+  const payload = { conversationId, ...(data as object) };
+  const target = owner ? io?.to(`user:${owner}`).to("admins") : io?.to("admins");
+  target?.emit("conversation_updated", payload);
 }

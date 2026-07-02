@@ -43,3 +43,14 @@ across a contact's conversations) — do NOT delete notes on conversation delete
 deletes leave orphaned rows.
 **How to apply:** frontend Delete button is gated on `isAdmin`; on success clear selectedId +
 invalidate the conversations list query. Server enforces the real authz (never trust UI gate).
+
+## Realtime: emit conversation_updated to a UNION of rooms, not two separate emits
+Scoping conversation_updated to owner + admins must be ONE chained emit
+(`io.to(user:owner).to("admins").emit(...)`), NOT two separate `.emit` calls. Two
+separate emits deliver TWICE to a socket that is in both rooms (an admin who also owns
+the number) → double query-invalidate and double notification beep.
+**Why:** the received-SMS beep double-fired for admin-owners because of two separate emits.
+**How to apply:** any owner+admins broadcast uses the union form. For side effects that must
+fire once-per-message (e.g. the inbound beep), also carry a stable `messageId` in the payload
+and dedupe on it client-side (dedupe by id, NEVER by a time window — a time debounce silently
+drops distinct messages that arrive close together).

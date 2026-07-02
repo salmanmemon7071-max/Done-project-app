@@ -21,6 +21,37 @@ import { Search, Send, MessageSquare, AlertTriangle, StickyNote, Trash2, Plus, P
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 
+let beepCtx: AudioContext | null = null;
+let lastBeepMsgId: number | null = null;
+function playBeep(messageId?: number) {
+  // Dedupe by message id (not by time) so two distinct SMS still beep twice,
+  // while a duplicate delivery of the same message beeps only once.
+  if (messageId != null) {
+    if (messageId === lastBeepMsgId) return;
+    lastBeepMsgId = messageId;
+  }
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    beepCtx = beepCtx || new Ctx();
+    if (beepCtx.state === "suspended") void beepCtx.resume();
+    const osc = beepCtx.createOscillator();
+    const gain = beepCtx.createGain();
+    osc.connect(gain);
+    gain.connect(beepCtx.destination);
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    const t = beepCtx.currentTime;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  } catch {
+    // audio not available — ignore
+  }
+}
+
 type FilterType = "all" | "unread" | "assigned_to_me" | "recent";
 
 type ConvType = {
@@ -171,11 +202,12 @@ export default function ConversationsPage() {
       queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(msg.conversationId) });
       queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
     };
-    const handleConvUpdated = (payload?: { conversationId?: number }) => {
+    const handleConvUpdated = (payload?: { conversationId?: number; direction?: string; messageId?: number }) => {
       queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
       if (payload?.conversationId != null) {
         queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(payload.conversationId) });
       }
+      if (payload?.direction === "inbound") playBeep(payload.messageId);
     };
     socket.on("new_message", handleNewMsg);
     socket.on("conversation_updated", handleConvUpdated);
