@@ -3,6 +3,7 @@ import {
   useListConversations, useGetMessages, useSendMessage,
   useMarkConversationRead,
   useListNotes, useCreateNote, useDeleteNote, useListPhones, useDeleteConversation,
+  useUpdateContact,
   getListConversationsQueryKey, getGetMessagesQueryKey, getListNotesQueryKey,
 } from "@workspace/api-client-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Send, MessageSquare, AlertTriangle, StickyNote, Trash2, Plus, Phone, ArrowLeft } from "lucide-react";
+import { Search, Send, MessageSquare, AlertTriangle, StickyNote, Trash2, Plus, Phone, ArrowLeft, Pencil, Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 
@@ -121,6 +122,8 @@ export default function ConversationsPage() {
   const [newFromNumber, setNewFromNumber] = useState("");
   const [newNoteText, setNewNoteText] = useState("");
   const [showNotes, setShowNotes] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [editNameValue, setEditNameValue] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -141,6 +144,7 @@ export default function ConversationsPage() {
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
   const deleteConversation = useDeleteConversation();
+  const updateContact = useUpdateContact();
   const { data: phones } = useListPhones();
 
   const isAdmin = user?.role === "admin";
@@ -199,6 +203,7 @@ export default function ConversationsPage() {
     socket.emit("join_conversation", id);
     setSelectedId(id);
     setShowNotes(false);
+    setEditingName(false);
   }
 
   function handleSend() {
@@ -284,6 +289,29 @@ export default function ConversationsPage() {
         },
         onError: (err: unknown) => {
           const msg = (err as { data?: { error?: string } })?.data?.error || "Delete nahi hua";
+          toast({ title: "Error", description: msg, variant: "destructive" });
+        },
+      },
+    );
+  }
+
+  function startEditName() {
+    setEditNameValue(selectedConv?.contactName || "");
+    setEditingName(true);
+  }
+
+  function handleSaveName() {
+    if (!contactId) return;
+    updateContact.mutate(
+      { id: contactId, data: { name: editNameValue.trim() } },
+      {
+        onSuccess: () => {
+          setEditingName(false);
+          queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+          toast({ title: "Saved", description: "Naam update ho gaya." });
+        },
+        onError: (err: unknown) => {
+          const msg = (err as { data?: { error?: string } })?.data?.error || "Naam save nahi hua";
           toast({ title: "Error", description: msg, variant: "destructive" });
         },
       },
@@ -425,8 +453,43 @@ export default function ConversationsPage() {
               {displayName.charAt(0).toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="font-semibold text-sm truncate">{displayName}</p>
-              <p className="text-xs text-muted-foreground truncate">{selectedConv?.contactPhone}</p>
+              {editingName ? (
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    autoFocus
+                    value={editNameValue}
+                    onChange={e => setEditNameValue(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") handleSaveName();
+                      if (e.key === "Escape") setEditingName(false);
+                    }}
+                    placeholder="Contact ka naam"
+                    className="h-7 text-sm bg-background"
+                  />
+                  <Button size="icon" className="h-7 w-7 flex-shrink-0" onClick={handleSaveName} disabled={updateContact.isPending} title="Save">
+                    <Check className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button size="icon" variant="outline" className="h-7 w-7 flex-shrink-0" onClick={() => setEditingName(false)} title="Cancel">
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="font-semibold text-sm truncate">{displayName}</p>
+                    {contactId && (
+                      <button
+                        onClick={startEditName}
+                        className="flex-shrink-0 text-muted-foreground hover:text-foreground"
+                        title="Naam edit karein"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground truncate">{selectedConv?.contactPhone}</p>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               {selectedConv?.assignedAgent && (
