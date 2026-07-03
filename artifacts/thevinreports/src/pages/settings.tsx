@@ -152,7 +152,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
-                <p className="text-sm font-medium">Profit rate {profitOn ? "ON" : "OFF"}</p>
+                <p className="text-sm font-medium">Diller {profitOn ? "On" : "Off"}</p>
                 <Switch checked={profitOn} onCheckedChange={handleToggleBilling} disabled={saveBilling.isPending} />
               </div>
             </CardContent>
