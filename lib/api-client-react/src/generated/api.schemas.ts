@@ -348,6 +348,8 @@ export interface AgentStat {
   dailySmsSent?: number;
   weeklySmsSent?: number;
   smsReceived: number;
+  dailySmsReceived?: number;
+  weeklySmsReceived?: number;
   walletBalance: number;
   activeConversations?: number;
 }

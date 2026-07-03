@@ -40,13 +40,31 @@ router.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
 
   const agents = await db.select().from(usersTable).where(eq(usersTable.role, "agent"));
 
-  const msgCounts = await db.execute(sql.raw(`
+  // SMS are counted PART-WISE (billing units): a long SMS billed as N parts counts as N.
+  // Source of truth is wallet_transactions (what was actually charged), so the count matches
+  // the money deducted. Parts are parsed from the note "(N part…)"; older notes without a
+  // part count default to 1. MMS is billed flat and excluded from these SMS counts.
+  const partsExpr = `case when wt.note like 'SMS %' then coalesce((substring(wt.note from '\\((\\d+) part'))::int, 1) else 0 end`;
+  const smsCounts = await db.execute(sql.raw(`
+    with tx as (
+      select
+        w.user_id as agent_id,
+        (wt.created_at at time zone 'UTC') as created_utc,
+        ${partsExpr} as parts,
+        (wt.note like 'SMS sent%') as is_sent,
+        (wt.note like 'SMS received%') as is_recv
+      from wallet_transactions wt
+      join wallets w on w.id = wt.wallet_id
+      where wt.type = 'sms_usage'
+    )
     select agent_id,
-      count(*) filter (where direction = 'outbound')::int as total,
-      count(*) filter (where direction = 'outbound' and (created_at at time zone 'UTC') >= ${dailyBoundary})::int as daily,
-      count(*) filter (where direction = 'outbound' and (created_at at time zone 'UTC') >= ${weeklyBoundary})::int as weekly
-    from messages
-    where agent_id is not null
+      coalesce(sum(parts) filter (where is_sent), 0)::int as sent_total,
+      coalesce(sum(parts) filter (where is_sent and created_utc >= ${dailyBoundary}), 0)::int as sent_daily,
+      coalesce(sum(parts) filter (where is_sent and created_utc >= ${weeklyBoundary}), 0)::int as sent_weekly,
+      coalesce(sum(parts) filter (where is_recv), 0)::int as recv_total,
+      coalesce(sum(parts) filter (where is_recv and created_utc >= ${dailyBoundary}), 0)::int as recv_daily,
+      coalesce(sum(parts) filter (where is_recv and created_utc >= ${weeklyBoundary}), 0)::int as recv_weekly
+    from tx
     group by agent_id
   `));
   const convCounts = await db.execute(sql.raw(`
@@ -57,9 +75,15 @@ router.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
   `));
   const wallets = await db.select().from(walletsTable);
 
-  const msgMap = new Map<number, { total: number; daily: number; weekly: number }>();
-  for (const r of (msgCounts.rows as any[]) ?? []) {
-    msgMap.set(Number(r.agent_id), { total: Number(r.total), daily: Number(r.daily), weekly: Number(r.weekly) });
+  const smsMap = new Map<number, {
+    sentTotal: number; sentDaily: number; sentWeekly: number;
+    recvTotal: number; recvDaily: number; recvWeekly: number;
+  }>();
+  for (const r of (smsCounts.rows as any[]) ?? []) {
+    smsMap.set(Number(r.agent_id), {
+      sentTotal: Number(r.sent_total), sentDaily: Number(r.sent_daily), sentWeekly: Number(r.sent_weekly),
+      recvTotal: Number(r.recv_total), recvDaily: Number(r.recv_daily), recvWeekly: Number(r.recv_weekly),
+    });
   }
   const convMap = new Map<number, number>();
   for (const r of (convCounts.rows as any[]) ?? []) convMap.set(Number(r.agent_id), Number(r.n));
@@ -67,14 +91,16 @@ router.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
   for (const w of wallets) walletMap.set(w.userId, parseFloat(w.balance));
 
   const result = agents.map(agent => {
-    const m = msgMap.get(agent.id);
+    const m = smsMap.get(agent.id);
     return {
       agentId: agent.id,
       agentName: (agent.name && agent.name.trim()) ? agent.name : agent.username,
-      smsSent: m ? m.total : 0,
-      dailySmsSent: m ? m.daily : 0,
-      weeklySmsSent: m ? m.weekly : 0,
-      smsReceived: 0,
+      smsSent: m ? m.sentTotal : 0,
+      dailySmsSent: m ? m.sentDaily : 0,
+      weeklySmsSent: m ? m.sentWeekly : 0,
+      smsReceived: m ? m.recvTotal : 0,
+      dailySmsReceived: m ? m.recvDaily : 0,
+      weeklySmsReceived: m ? m.recvWeekly : 0,
       walletBalance: walletMap.get(agent.id) ?? 0,
       activeConversations: convMap.get(agent.id) ?? 0,
     };

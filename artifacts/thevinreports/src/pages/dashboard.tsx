@@ -95,32 +95,49 @@ export default function DashboardPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
+                  <div className="flex items-center gap-4 pb-2 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1"><ArrowUp className="h-3 w-3 text-emerald-500" /> Sent</span>
+                    <span className="inline-flex items-center gap-1"><ArrowDown className="h-3 w-3 text-sky-500" /> Received</span>
+                    <span>· counted by SMS parts (matches billing)</span>
+                  </div>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-left border-b border-border">
                         <th className="pb-2 font-medium text-muted-foreground">Agent</th>
-                        <th className="pb-2 font-medium text-muted-foreground text-right">Daily Sent</th>
-                        <th className="pb-2 font-medium text-muted-foreground text-right">Weekly Sent</th>
-                        <th className="pb-2 font-medium text-muted-foreground text-right">Total Sent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Daily</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Weekly</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Total</th>
                         <th className="pb-2 font-medium text-muted-foreground text-right">Conversations</th>
                         <th className="pb-2 font-medium text-muted-foreground text-right">Balance</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {agentStats?.map(a => (
-                        <tr key={a.agentId} className="border-b border-border/50 last:border-0">
-                          <td className="py-2.5 font-medium">{a.agentName}</td>
-                          <td className="py-2.5 text-right font-semibold text-foreground">{a.dailySmsSent ?? 0}</td>
-                          <td className="py-2.5 text-right text-muted-foreground">{a.weeklySmsSent ?? 0}</td>
-                          <td className="py-2.5 text-right text-muted-foreground">{a.smsSent}</td>
-                          <td className="py-2.5 text-right text-muted-foreground">{a.activeConversations}</td>
-                          <td className="py-2.5 text-right">
-                            <Badge variant={a.walletBalance <= 2 ? "destructive" : "secondary"} className="text-xs">
-                              ${a.walletBalance.toFixed(2)}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
+                      {agentStats?.map(a => {
+                        const cell = (sent: number, recv: number, bold?: boolean) => (
+                          <div className="flex flex-col items-end gap-0.5">
+                            <span className={`inline-flex items-center gap-1 ${bold ? "font-semibold text-foreground" : "text-foreground/80"}`}>
+                              <ArrowUp className="h-3 w-3 text-emerald-500" />{sent}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-muted-foreground">
+                              <ArrowDown className="h-3 w-3 text-sky-500" />{recv}
+                            </span>
+                          </div>
+                        );
+                        return (
+                          <tr key={a.agentId} className="border-b border-border/50 last:border-0">
+                            <td className="py-2.5 font-medium align-top">{a.agentName}</td>
+                            <td className="py-2.5 text-right">{cell(a.dailySmsSent ?? 0, a.dailySmsReceived ?? 0, true)}</td>
+                            <td className="py-2.5 text-right">{cell(a.weeklySmsSent ?? 0, a.weeklySmsReceived ?? 0)}</td>
+                            <td className="py-2.5 text-right">{cell(a.smsSent, a.smsReceived ?? 0)}</td>
+                            <td className="py-2.5 text-right text-muted-foreground align-top">{a.activeConversations}</td>
+                            <td className="py-2.5 text-right align-top">
+                              <Badge variant={a.walletBalance <= 2 ? "destructive" : "secondary"} className="text-xs">
+                                ${a.walletBalance.toFixed(2)}
+                              </Badge>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

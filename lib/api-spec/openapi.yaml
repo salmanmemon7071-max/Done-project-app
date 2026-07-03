@@ -1510,6 +1510,10 @@ components:
           type: integer
         smsReceived:
           type: integer
+        dailySmsReceived:
+          type: integer
+        weeklySmsReceived:
+          type: integer
         walletBalance:
           type: number
         activeConversations:
