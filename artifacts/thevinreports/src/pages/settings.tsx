@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Key, Eye, EyeOff, Moon, Sun, Download, DollarSign } from "lucide-react";
+import { Key, Eye, EyeOff, Moon, Sun, Download } from "lucide-react";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -149,43 +149,12 @@ export default function SettingsPage() {
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Billing Mode</CardTitle>
-              <CardDescription className="text-xs">Control what agents are charged for each SMS/MMS</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent>
               <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
-                <div className="flex items-start gap-2.5">
-                  <DollarSign className="w-4 h-4 mt-0.5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">Profit rate {profitOn ? "ON" : "OFF"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {profitOn
-                        ? "Agents se aapka rate katega (profit ke saath)"
-                        : "Agents se sirf Telnyx ka asli cost katega (bina profit)"}
-                    </p>
-                  </div>
-                </div>
+                <p className="text-sm font-medium">Profit rate {profitOn ? "ON" : "OFF"}</p>
                 <Switch checked={profitOn} onCheckedChange={handleToggleBilling} disabled={saveBilling.isPending} />
               </div>
-              {billing && (
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-3 rounded-lg bg-background border border-border space-y-1">
-                    <p className="font-medium flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${profitOn ? "bg-green-500" : "bg-muted-foreground/40"}`} />
-                      ON — Aapka rate
-                    </p>
-                    <p className="text-muted-foreground">SMS: ${billing.smsRate}/part</p>
-                    <p className="text-muted-foreground">MMS: ${billing.mmsRate}</p>
-                  </div>
-                  <div className="p-3 rounded-lg bg-background border border-border space-y-1">
-                    <p className="font-medium flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full ${!profitOn ? "bg-green-500" : "bg-muted-foreground/40"}`} />
-                      OFF — Telnyx cost
-                    </p>
-                    <p className="text-muted-foreground">SMS: ${billing.smsCost}/part</p>
-                    <p className="text-muted-foreground">MMS: ${billing.mmsCost}</p>
-                  </div>
-                </div>
-              )}
             </CardContent>
           </Card>
         )}
