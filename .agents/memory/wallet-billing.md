@@ -13,7 +13,7 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Prefer Telnyx-reported part count from the send response; fall back to length-based part calc when absent.
 - Outbound: only charge when the send actually succeeded (msgStatus === "sent"), else agents get billed for failed SMS.
 - Inbound: charge the owning/assigned agent (assignedAgentId ?? contact.ownerAgentId).
-- **Telnyx DOES return real per-message cost via `GET /v2/messages/{id}` → `data.cost.amount` (and `data.parts`).** (Earlier belief that it was null was wrong; it's populated for delivered messages.) Use it to audit real cost vs. charged rate.
+- **Telnyx returns real per-message cost via `GET /v2/messages/{id}`, but the field differs by direction: OUTBOUND → `data.cost.amount`; INBOUND → `data.cost.cost`.** (Reading `cost.amount` on inbound returns null — that's why it looked missing.) Also `data.parts` for part count. Use to audit real cost vs. charged rate.
 
 # Profit floor — the flat SMS rate MUST stay above real Telnyx cost
 - Measured (US/Canada, July 2026): Telnyx real cost ≈ **$0.0096/part average**, up to **~$0.0113/part** for US A2P (10DLC carrier pass-through fees). Canada similar.
