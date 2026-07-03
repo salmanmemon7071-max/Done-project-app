@@ -1,7 +1,9 @@
 // SMS billing rates and helpers.
 // Rate is charged PER PART (per 160-char SMS segment), same for inbound and outbound.
 // The rate already includes the admin markup over Telnyx's real per-part cost.
-export const SMS_RATE_PER_PART = 0.008;
+// Telnyx real cost for US/Canada is ~$0.0096/part (up to ~$0.0113 for US A2P with
+// carrier fees), so this rate is set above that to guarantee a per-part profit.
+export const SMS_RATE_PER_PART = 0.015;
 
 // Number of SMS segments (parts) for a message body.
 // Prefers the part count reported by Telnyx; falls back to a length-based estimate.

@@ -13,10 +13,16 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Prefer Telnyx-reported part count from the send response; fall back to length-based part calc when absent.
 - Outbound: only charge when the send actually succeeded (msgStatus === "sent"), else agents get billed for failed SMS.
 - Inbound: charge the owning/assigned agent (assignedAgentId ?? contact.ownerAgentId).
-- Telnyx does NOT return real per-message cost via API (GET /messages cost=null); real cost only in message.finalized webhook / billing reports.
+- **Telnyx DOES return real per-message cost via `GET /v2/messages/{id}` → `data.cost.amount` (and `data.parts`).** (Earlier belief that it was null was wrong; it's populated for delivered messages.) Use it to audit real cost vs. charged rate.
+
+# Profit floor — the flat SMS rate MUST stay above real Telnyx cost
+- Measured (US/Canada, July 2026): Telnyx real cost ≈ **$0.0096/part average**, up to **~$0.0113/part** for US A2P (10DLC carrier pass-through fees). Canada similar.
+- The app's flat destination-agnostic rate must exceed the *most expensive* destination in use or the owner loses money. At $0.008 the owner was running a per-part LOSS; raised to **$0.015/part** for a safe margin on US/CA.
+- **Why:** owner's whole business is the markup (agent rate − Telnyx cost). A flat rate below any active destination's real cost silently drains the Telnyx balance.
+- **How to apply:** before lowering SMS_RATE_PER_PART or enabling new destinations (esp. Europe, ~$0.03–0.10+/part), re-check real cost via the GET /messages cost field. MMS ($0.15 flat, inbound only) has huge margin — inbound MMS real cost ~$0.005–0.01.
 
 # MMS billing (inbound only)
-- MMS = flat MMS_RATE ($0.10), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.
+- MMS = flat MMS_RATE ($0.15), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.
 - Detect via isMmsPayload: payload.type === "MMS" OR payload.media[] non-empty (Telnyx inbound webhook).
 - Inbound MMS with no caption has empty text → store body "[Picture]" placeholder (media display not built yet).
 
