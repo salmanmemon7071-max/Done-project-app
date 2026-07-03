@@ -12,6 +12,7 @@ export const messagesTable = pgTable("messages", {
   toNumber: text("to_number"),
   agentId: integer("agent_id"),
   telnyxMessageId: text("telnyx_message_id"),
+  mediaUrl: text("media_url"), // inbound MMS picture/media URL (Telnyx-hosted)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

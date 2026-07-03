@@ -183,6 +183,8 @@ export interface Message {
   agentId?: number | null;
   /** @nullable */
   telnyxMessageId?: string | null;
+  /** @nullable */
+  mediaUrl?: string | null;
   createdAt: string;
 }
 

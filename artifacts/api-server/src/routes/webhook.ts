@@ -33,6 +33,11 @@ router.post("/webhook/telnyx", async (req, res) => {
       let body = payload?.text ?? payload?.body ?? "";
       if (isMms && !body) body = "[Picture]";
       const telnyxMessageId = payload?.id;
+      // Capture the first inbound media (picture) URL that actually has a url,
+      // so it can be displayed in chat (some media entries can lack a url).
+      const mediaUrl = Array.isArray(payload?.media)
+        ? (payload.media.find((m: { url?: string }) => m?.url)?.url ?? null)
+        : null;
 
       if (!from || !to) { res.json({ received: true }); return; }
 
@@ -68,13 +73,14 @@ router.post("/webhook/telnyx", async (req, res) => {
       // Save message
       const [msg] = await db.insert(messagesTable).values({
         conversationId: conv.id, direction: "inbound", body, status: "delivered",
-        fromNumber: from, toNumber: to, telnyxMessageId,
+        fromNumber: from, toNumber: to, telnyxMessageId, mediaUrl,
       }).returning();
 
       const formatted = {
         id: msg.id, conversationId: msg.conversationId, direction: msg.direction,
         body: msg.body, status: msg.status, fromNumber: msg.fromNumber, toNumber: msg.toNumber,
-        agentId: null, telnyxMessageId: msg.telnyxMessageId, createdAt: msg.createdAt.toISOString(),
+        agentId: null, telnyxMessageId: msg.telnyxMessageId, mediaUrl: msg.mediaUrl,
+        createdAt: msg.createdAt.toISOString(),
       };
 
       await emitNewMessage(conv.id, formatted, conv.fromNumber);

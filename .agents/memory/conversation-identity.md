@@ -65,3 +65,16 @@ gate the clear on `msgStatus === "sent"`. Inbound webhook sets isRead=false + un
 failed send would silently demote an unanswered chat.
 **How to apply:** keep isRead and unreadCount moving together (both set on inbound, both cleared
 on seen/successful-reply) so ordering stays consistent.
+
+## Inbound MMS (picture) handling
+Inbound MMS is detected via `isMmsPayload` (payload.type==="MMS" OR non-empty payload.media[]),
+charged a FLAT `MMS_RATE` ($0.10) — NOT per-part — when an owning agent wallet exists. The
+picture URL is stored in `messages.media_url` (nullable) by picking the FIRST media entry that
+actually has a `url` (some entries lack one). Frontend renders it as an `<img>` (referrerPolicy
+no-referrer) and suppresses the "[Picture]" placeholder text when an image is shown.
+**Why:** pictures previously showed only "[Picture]" text because the webhook discarded media URLs.
+**How to apply — CAVEAT:** the stored URL is Telnyx-hosted and TEMPORARY (expires ~30 days). For
+permanent history, ingest media into object storage and store an internal URL instead. Any new
+message-shape field (like media_url) must be added in lockstep across: db schema + drizzle push,
+webhook insert + socket emit, GET /messages formatter, openapi Message schema + orval codegen,
+and the frontend MsgType/MessageBubble.

@@ -1,7 +1,7 @@
 // SMS billing rates and helpers.
 // Rate is charged PER PART (per 160-char SMS segment), same for inbound and outbound.
 // The rate already includes the admin markup over Telnyx's real per-part cost.
-export const SMS_RATE_PER_PART = 0.007;
+export const SMS_RATE_PER_PART = 0.008;
 
 // Number of SMS segments (parts) for a message body.
 // Prefers the part count reported by Telnyx; falls back to a length-based estimate.

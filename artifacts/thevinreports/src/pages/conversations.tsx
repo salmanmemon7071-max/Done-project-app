@@ -105,7 +105,7 @@ function ConvItem({ conv, active, onClick }: { conv: ConvType; active: boolean; 
 
 type MsgType = {
   id: number; direction: string; body: string; status: string;
-  fromNumber?: string | null; createdAt: string;
+  fromNumber?: string | null; mediaUrl?: string | null; createdAt: string;
 };
 
 function MessageBubble({ msg }: { msg: MsgType }) {
@@ -124,7 +124,20 @@ function MessageBubble({ msg }: { msg: MsgType }) {
           ? "bg-primary text-primary-foreground rounded-br-sm"
           : "bg-card border border-border rounded-bl-sm"
       )}>
-        <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.body}</p>
+        {msg.mediaUrl && (
+          <a href={msg.mediaUrl} target="_blank" rel="noreferrer">
+            <img
+              src={msg.mediaUrl}
+              alt="attachment"
+              className="rounded-lg max-w-full max-h-64 object-cover mb-1"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+            />
+          </a>
+        )}
+        {msg.body && !(msg.mediaUrl && msg.body === "[Picture]") && (
+          <p className="whitespace-pre-wrap break-words leading-relaxed">{msg.body}</p>
+        )}
         <div className={cn(
           "flex items-center gap-1 mt-1 text-xs",
           isOut ? "justify-end text-primary-foreground/60" : "text-muted-foreground"

@@ -27,7 +27,7 @@ router.get("/conversations/:conversationId/messages", requireAuth, async (req: A
   res.json(msgs.map(m => ({
     id: m.id, conversationId: m.conversationId, direction: m.direction,
     body: m.body, status: m.status, fromNumber: m.fromNumber, toNumber: m.toNumber,
-    agentId: m.agentId, telnyxMessageId: m.telnyxMessageId,
+    agentId: m.agentId, telnyxMessageId: m.telnyxMessageId, mediaUrl: m.mediaUrl,
     createdAt: m.createdAt.toISOString(),
   })).reverse());
 });

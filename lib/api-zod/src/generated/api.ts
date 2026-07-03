@@ -497,6 +497,7 @@ export const GetMessagesResponseItem = zod.object({
   "toNumber": zod.string().nullish(),
   "agentId": zod.number().nullish(),
   "telnyxMessageId": zod.string().nullish(),
+  "mediaUrl": zod.string().nullish(),
   "createdAt": zod.string()
 })
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem)
@@ -523,6 +524,7 @@ export const SendMessageResponse = zod.object({
   "toNumber": zod.string().nullish(),
   "agentId": zod.number().nullish(),
   "telnyxMessageId": zod.string().nullish(),
+  "mediaUrl": zod.string().nullish(),
   "createdAt": zod.string()
 })
 
