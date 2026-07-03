@@ -23,6 +23,8 @@ import type {
   ActivityLog,
   AgentStat,
   AuthResponse,
+  BillingModeInput,
+  BillingModeSettings,
   BlockInput,
   BlockedNumber,
   ChangePasswordInput,
@@ -3843,6 +3845,153 @@ export const useSaveTelnyxSettings = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSaveTelnyxSettingsMutationOptions(options));
+    }
+
+export const getGetBillingModeUrl = () => {
+
+
+
+
+  return `/api/settings/billing-mode`
+}
+
+/**
+ * @summary Get billing mode and rates
+ */
+export const getBillingMode = async ( options?: RequestInit): Promise<BillingModeSettings> => {
+
+  return customFetch<BillingModeSettings>(getGetBillingModeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBillingModeQueryKey = () => {
+    return [
+    `/api/settings/billing-mode`
+    ] as const;
+    }
+
+
+export const getGetBillingModeQueryOptions = <TData = Awaited<ReturnType<typeof getBillingMode>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillingMode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBillingModeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBillingMode>>> = ({ signal }) => getBillingMode({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBillingMode>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBillingModeQueryResult = NonNullable<Awaited<ReturnType<typeof getBillingMode>>>
+export type GetBillingModeQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get billing mode and rates
+ */
+
+export function useGetBillingMode<TData = Awaited<ReturnType<typeof getBillingMode>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillingMode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBillingModeQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveBillingModeUrl = () => {
+
+
+
+
+  return `/api/settings/billing-mode`
+}
+
+/**
+ * @summary Set billing mode
+ */
+export const saveBillingMode = async (billingModeInput: BillingModeInput, options?: RequestInit): Promise<BillingModeSettings> => {
+
+  return customFetch<BillingModeSettings>(getSaveBillingModeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(billingModeInput)
+  }
+);}
+
+
+
+
+export const getSaveBillingModeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveBillingMode>>, TError,{data: BodyType<BillingModeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveBillingMode>>, TError,{data: BodyType<BillingModeInput>}, TContext> => {
+
+const mutationKey = ['saveBillingMode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveBillingMode>>, {data: BodyType<BillingModeInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveBillingMode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveBillingModeMutationResult = NonNullable<Awaited<ReturnType<typeof saveBillingMode>>>
+    export type SaveBillingModeMutationBody = BodyType<BillingModeInput>
+    export type SaveBillingModeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Set billing mode
+ */
+export const useSaveBillingMode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveBillingMode>>, TError,{data: BodyType<BillingModeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveBillingMode>>,
+        TError,
+        {data: BodyType<BillingModeInput>},
+        TContext
+      > => {
+      return useMutation(getSaveBillingModeMutationOptions(options));
     }
 
 export const getExportContactsUrl = () => {

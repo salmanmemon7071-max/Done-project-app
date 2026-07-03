@@ -999,6 +999,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/TelnyxSettings"
 
+  /settings/billing-mode:
+    get:
+      operationId: getBillingMode
+      tags: [phones]
+      summary: Get billing mode and rates
+      responses:
+        "200":
+          description: Billing mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingModeSettings"
+    post:
+      operationId: saveBillingMode
+      tags: [phones]
+      summary: Set billing mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BillingModeInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingModeSettings"
+
   # ─── EXPORT ─────────────────────────────────────────────────────
   /export/contacts:
     get:
@@ -1535,6 +1565,30 @@ components:
       properties:
         apiKey:
           type: string
+
+    BillingModeSettings:
+      type: object
+      required: [mode, smsRate, mmsRate, smsCost, mmsCost]
+      properties:
+        mode:
+          type: string
+          enum: [profit, cost]
+        smsRate:
+          type: number
+        mmsRate:
+          type: number
+        smsCost:
+          type: number
+        mmsCost:
+          type: number
+
+    BillingModeInput:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [profit, cost]
 
     TelnyxWebhookPayload:
       type: object

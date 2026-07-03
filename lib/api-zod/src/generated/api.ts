@@ -1017,6 +1017,34 @@ export const SaveTelnyxSettingsResponse = zod.object({
 
 
 /**
+ * @summary Get billing mode and rates
+ */
+export const GetBillingModeResponse = zod.object({
+  "mode": zod.enum(['profit', 'cost']),
+  "smsRate": zod.number(),
+  "mmsRate": zod.number(),
+  "smsCost": zod.number(),
+  "mmsCost": zod.number()
+})
+
+
+/**
+ * @summary Set billing mode
+ */
+export const SaveBillingModeBody = zod.object({
+  "mode": zod.enum(['profit', 'cost'])
+})
+
+export const SaveBillingModeResponse = zod.object({
+  "mode": zod.enum(['profit', 'cost']),
+  "smsRate": zod.number(),
+  "mmsRate": zod.number(),
+  "smsCost": zod.number(),
+  "mmsCost": zod.number()
+})
+
+
+/**
  * @summary Export contacts as CSV
  */
 export const ExportContactsResponse = zod.unknown()

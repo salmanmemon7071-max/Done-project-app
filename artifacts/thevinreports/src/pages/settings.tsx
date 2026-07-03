@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGetTelnyxSettings, useSaveTelnyxSettings, useChangePassword, getGetTelnyxSettingsQueryKey } from "@workspace/api-client-react";
+import { useGetTelnyxSettings, useSaveTelnyxSettings, useChangePassword, getGetTelnyxSettingsQueryKey, useGetBillingMode, useSaveBillingMode, getGetBillingModeQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Key, Eye, EyeOff, Moon, Sun, Download } from "lucide-react";
+import { Key, Eye, EyeOff, Moon, Sun, Download, DollarSign } from "lucide-react";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -23,6 +24,26 @@ export default function SettingsPage() {
   const saveTelnyx = useSaveTelnyxSettings();
   const [apiKey, setApiKey] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
+
+  const { data: billing } = useGetBillingMode({
+    query: { enabled: user?.role === "admin", queryKey: getGetBillingModeQueryKey() },
+  });
+  const saveBilling = useSaveBillingMode();
+  const profitOn = billing?.mode !== "cost";
+
+  function handleToggleBilling(checked: boolean) {
+    const mode = checked ? "profit" : "cost";
+    saveBilling.mutate(
+      { data: { mode } },
+      {
+        onSuccess: () => {
+          toast({ title: "Saved", description: checked ? "Profit rate on — aapka rate katega" : "Profit off — sirf Telnyx ka asli cost katega" });
+          queryClient.invalidateQueries({ queryKey: getGetBillingModeQueryKey() });
+        },
+        onError: () => toast({ title: "Error", description: "Billing mode save nahi hua", variant: "destructive" }),
+      },
+    );
+  }
 
   const changePassword = useChangePassword();
   const [currentPassword, setCurrentPassword] = useState("");
@@ -120,6 +141,51 @@ export default function SettingsPage() {
               <Button onClick={handleSaveTelnyx} disabled={saveTelnyx.isPending} className="gap-2">
                 <Key className="w-4 h-4" /> Save API Key
               </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {user?.role === "admin" && (
+          <Card className="bg-card border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm">Billing Mode</CardTitle>
+              <CardDescription className="text-xs">Control what agents are charged for each SMS/MMS</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
+                <div className="flex items-start gap-2.5">
+                  <DollarSign className="w-4 h-4 mt-0.5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Profit rate {profitOn ? "ON" : "OFF"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {profitOn
+                        ? "Agents se aapka rate katega (profit ke saath)"
+                        : "Agents se sirf Telnyx ka asli cost katega (bina profit)"}
+                    </p>
+                  </div>
+                </div>
+                <Switch checked={profitOn} onCheckedChange={handleToggleBilling} disabled={saveBilling.isPending} />
+              </div>
+              {billing && (
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-3 rounded-lg bg-background border border-border space-y-1">
+                    <p className="font-medium flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${profitOn ? "bg-green-500" : "bg-muted-foreground/40"}`} />
+                      ON — Aapka rate
+                    </p>
+                    <p className="text-muted-foreground">SMS: ${billing.smsRate}/part</p>
+                    <p className="text-muted-foreground">MMS: ${billing.mmsRate}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-background border border-border space-y-1">
+                    <p className="font-medium flex items-center gap-1.5">
+                      <span className={`w-2 h-2 rounded-full ${!profitOn ? "bg-green-500" : "bg-muted-foreground/40"}`} />
+                      OFF — Telnyx cost
+                    </p>
+                    <p className="text-muted-foreground">SMS: ${billing.smsCost}/part</p>
+                    <p className="text-muted-foreground">MMS: ${billing.mmsCost}</p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

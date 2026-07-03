@@ -6,7 +6,8 @@ import {
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
-import { computeParts, smsCost, MMS_RATE, isMmsPayload } from "../lib/billing.js";
+import { computeParts, smsCost, mmsCost, isMmsPayload } from "../lib/billing.js";
+import { getBillingMode } from "../lib/billing-mode.js";
 
 const router = Router();
 
@@ -93,7 +94,8 @@ router.post("/webhook/telnyx", async (req, res) => {
           .where(eq(walletsTable.userId, agentId)).limit(1);
         if (wallet) {
           const parts = computeParts(body, payload?.parts);
-          const cost = isMms ? MMS_RATE : smsCost(parts);
+          const mode = await getBillingMode();
+          const cost = isMms ? mmsCost(mode) : smsCost(parts, mode);
           const note = isMms
             ? `MMS received (picture) in conversation ${conv.id}`
             : `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`;

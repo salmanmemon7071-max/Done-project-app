@@ -10,6 +10,7 @@ import { logActivity } from "../lib/log.js";
 import { agentOwnsNumber } from "../lib/authz.js";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost } from "../lib/billing.js";
+import { getBillingMode } from "../lib/billing-mode.js";
 
 const router = Router();
 
@@ -142,7 +143,8 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
       .where(eq(walletsTable.userId, req.user!.id)).limit(1);
     if (wallet) {
       const parts = computeParts(body, telnyxParts);
-      const cost = smsCost(parts);
+      const mode = await getBillingMode();
+      const cost = smsCost(parts, mode);
       // Allow the balance to go negative — the agent may owe for the last message.
       const newBalance = parseFloat(wallet.balance) - cost;
       await db.update(walletsTable).set({

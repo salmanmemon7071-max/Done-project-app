@@ -364,6 +364,34 @@ export interface TelnyxSettingsInput {
   apiKey: string;
 }
 
+export type BillingModeSettingsMode = typeof BillingModeSettingsMode[keyof typeof BillingModeSettingsMode];
+
+
+export const BillingModeSettingsMode = {
+  profit: 'profit',
+  cost: 'cost',
+} as const;
+
+export interface BillingModeSettings {
+  mode: BillingModeSettingsMode;
+  smsRate: number;
+  mmsRate: number;
+  smsCost: number;
+  mmsCost: number;
+}
+
+export type BillingModeInputMode = typeof BillingModeInputMode[keyof typeof BillingModeInputMode];
+
+
+export const BillingModeInputMode = {
+  profit: 'profit',
+  cost: 'cost',
+} as const;
+
+export interface BillingModeInput {
+  mode: BillingModeInputMode;
+}
+
 export type TelnyxWebhookPayloadData = { [key: string]: unknown };
 
 export interface TelnyxWebhookPayload {

@@ -15,6 +15,7 @@ import logsRouter from "./logs.js";
 import dashboardRouter from "./dashboard.js";
 import webhookRouter from "./webhook.js";
 import exportRouter from "./export.js";
+import settingsRouter from "./settings.js";
 
 const router: IRouter = Router();
 
@@ -34,5 +35,6 @@ router.use(logsRouter);
 router.use(dashboardRouter);
 router.use(webhookRouter);
 router.use(exportRouter);
+router.use(settingsRouter);
 
 export default router;

@@ -21,6 +21,13 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - **Why:** owner's whole business is the markup (agent rate − Telnyx cost). A flat rate below any active destination's real cost silently drains the Telnyx balance.
 - **How to apply:** before lowering SMS_RATE_PER_PART or enabling new destinations (esp. Europe, ~$0.03–0.10+/part), re-check real cost via the GET /messages cost field. MMS ($0.15 flat, inbound only) has huge margin — inbound MMS real cost ~$0.005–0.01.
 
+# Billing mode toggle (profit vs cost pass-through)
+- Global admin toggle stored in settings table key `billing_mode` = "profit" (default) | "cost". Read via `getBillingMode()` in api-server billing-mode lib; defaults to "profit" when missing/invalid.
+- "profit" → charge agents the marked-up rate (SMS_RATE_PER_PART, MMS_RATE). "cost" → charge Telnyx real cost (SMS_COST_PER_PART ≈0.0096/part, MMS_COST ≈0.005) = pass-through, zero margin.
+- `smsCost(parts, mode)` and `mmsCost(mode)` are mode-aware; charging code in messages.ts (outbound) + webhook.ts (inbound SMS+MMS) must call getBillingMode() then pass mode.
+- Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsRate, mmsRate, smsCost, mmsCost}. UI = Switch in settings.tsx (ON=profit).
+- **Why:** owner wanted a one-button switch to optionally run at cost (no markup) for some periods. Cost rates are fixed approximations of measured Telnyx cost, NOT per-message actuals.
+
 # MMS billing (inbound only)
 - MMS = flat MMS_RATE ($0.15), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.
 - Detect via isMmsPayload: payload.type === "MMS" OR payload.media[] non-empty (Telnyx inbound webhook).
