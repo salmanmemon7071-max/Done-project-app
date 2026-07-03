@@ -17,9 +17,10 @@ export function smsCost(parts: number): number {
   return Math.round(SMS_RATE_PER_PART * Math.max(1, parts) * 10000) / 10000;
 }
 
-// Flat rate for a received MMS (picture / media message).
+// Flat rate for a received MMS (picture / pdf / sticker / any media message).
+// Kept well above Telnyx's real MMS cost (~$0.02) so a markup stays with us.
 // Inbound only for now — the app does not send MMS yet.
-export const MMS_RATE = 0.10;
+export const MMS_RATE = 0.15;
 
 // True when a Telnyx inbound payload carries media (i.e. it is an MMS).
 export function isMmsPayload(payload: any): boolean {
