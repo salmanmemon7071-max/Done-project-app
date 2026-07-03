@@ -45,7 +45,10 @@ export default function Layout({ children }: { children: ReactNode }) {
             <MessageSquare className="w-4 h-4 text-primary-foreground" />
           </div>
           {!collapsed && (
-            <span className="font-bold text-sm text-sidebar-foreground truncate">TheVinreports</span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-bold text-sm text-sidebar-foreground truncate leading-tight">TheVinreports</span>
+              <span className="text-[11px] text-sidebar-foreground/60 truncate leading-tight">Vinpaper</span>
+            </div>
           )}
           <Button
             variant="ghost" size="icon"
