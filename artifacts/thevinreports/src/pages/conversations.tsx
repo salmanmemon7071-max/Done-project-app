@@ -39,14 +39,19 @@ function playBeep(messageId?: number) {
     const gain = beepCtx.createGain();
     osc.connect(gain);
     gain.connect(beepCtx.destination);
-    osc.type = "sine";
-    osc.frequency.value = 880;
+    // Louder + sharper "ding-ding": triangle carries more high harmonics than sine,
+    // stepping 988Hz -> 1319Hz makes it cut through, at ~3x the previous volume.
+    osc.type = "triangle";
     const t = beepCtx.currentTime;
+    osc.frequency.setValueAtTime(988, t);
+    osc.frequency.setValueAtTime(1319, t + 0.14);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.5, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.18, t + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.5, t + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
     osc.start(t);
-    osc.stop(t + 0.2);
+    osc.stop(t + 0.34);
   } catch {
     // audio not available — ignore
   }
