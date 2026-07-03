@@ -973,6 +973,8 @@ export const GetAgentStatsResponseItem = zod.object({
   "agentId": zod.number(),
   "agentName": zod.string(),
   "smsSent": zod.number(),
+  "dailySmsSent": zod.number().optional(),
+  "weeklySmsSent": zod.number().optional(),
   "smsReceived": zod.number(),
   "walletBalance": zod.number(),
   "activeConversations": zod.number().optional()

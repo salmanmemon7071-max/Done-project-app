@@ -10,6 +10,8 @@ export interface AgentStat {
   agentId: number;
   agentName: string;
   smsSent: number;
+  dailySmsSent?: number;
+  weeklySmsSent?: number;
   smsReceived: number;
   walletBalance: number;
   activeConversations?: number;

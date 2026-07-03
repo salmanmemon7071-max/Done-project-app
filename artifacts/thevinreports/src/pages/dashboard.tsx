@@ -83,7 +83,10 @@ export default function DashboardPage() {
         {user?.role === "admin" && (
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-semibold">Agent Performance</CardTitle>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold">Agent Performance</CardTitle>
+                <span className="text-xs text-muted-foreground">Daily/Weekly reset: 4:00 AM PKT</span>
+              </div>
             </CardHeader>
             <CardContent>
               {agentLoading ? (
@@ -96,7 +99,9 @@ export default function DashboardPage() {
                     <thead>
                       <tr className="text-left border-b border-border">
                         <th className="pb-2 font-medium text-muted-foreground">Agent</th>
-                        <th className="pb-2 font-medium text-muted-foreground text-right">SMS Sent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Daily Sent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Weekly Sent</th>
+                        <th className="pb-2 font-medium text-muted-foreground text-right">Total Sent</th>
                         <th className="pb-2 font-medium text-muted-foreground text-right">Conversations</th>
                         <th className="pb-2 font-medium text-muted-foreground text-right">Balance</th>
                       </tr>
@@ -105,6 +110,8 @@ export default function DashboardPage() {
                       {agentStats?.map(a => (
                         <tr key={a.agentId} className="border-b border-border/50 last:border-0">
                           <td className="py-2.5 font-medium">{a.agentName}</td>
+                          <td className="py-2.5 text-right font-semibold text-foreground">{a.dailySmsSent ?? 0}</td>
+                          <td className="py-2.5 text-right text-muted-foreground">{a.weeklySmsSent ?? 0}</td>
                           <td className="py-2.5 text-right text-muted-foreground">{a.smsSent}</td>
                           <td className="py-2.5 text-right text-muted-foreground">{a.activeConversations}</td>
                           <td className="py-2.5 text-right">

@@ -1504,6 +1504,10 @@ components:
           type: string
         smsSent:
           type: integer
+        dailySmsSent:
+          type: integer
+        weeklySmsSent:
+          type: integer
         smsReceived:
           type: integer
         walletBalance:

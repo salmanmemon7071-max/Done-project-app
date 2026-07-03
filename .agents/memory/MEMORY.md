@@ -6,3 +6,4 @@
 - [Dev/prod DB separation](dev-prod-db.md) — dev DB separate from autoscale prod; changes need re-publish; executeSql prod is read-only.
 - [Tool output scrambling](tool-output-obfuscation.md) — grep/bash/explore TEXT output scrambles identifiers (switch→ln, transfer→n); trust read/edit, not grep.
 - [Blocked-storage resilience](blocked-storage-resilience.md) — browsers can throw on localStorage; use safeStorage everywhere + keep api-client token getter pointed at the same store or blocked sessions 401.
+- [Agent Performance stats & reset](agent-performance-stats.md) — daily/weekly reset at 4 AM PKT (Asia/Karachi); agent.name is often "" not NULL so fall back with truthy check, not `??`.
