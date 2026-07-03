@@ -47,7 +47,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {!collapsed && (
             <div className="flex flex-col min-w-0">
               <span className="font-bold text-sm text-sidebar-foreground truncate leading-tight">TheVinreports</span>
-              <span className="text-[11px] text-sidebar-foreground/60 truncate leading-tight">Vinpaper</span>
+              <span className="font-bold text-sm text-sidebar-foreground truncate leading-tight">Vinpaper</span>
             </div>
           )}
           <Button
