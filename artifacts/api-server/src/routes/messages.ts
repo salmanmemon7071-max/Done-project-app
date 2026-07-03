@@ -116,9 +116,12 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     agentId: req.user!.id, telnyxMessageId,
   }).returning();
 
-  // Update conversation
+  // Update conversation. A SUCCESSFUL reply counts as "seen" and clears the
+  // pending/unread state so it no longer stays pinned to the top. A failed send
+  // must NOT clear it — the conversation is still unanswered.
   await db.update(conversationsTable).set({
     lastMessage: body, lastMessageAt: new Date(),
+    ...(msgStatus === "sent" ? { isRead: true, unreadCount: 0 } : {}),
   }).where(eq(conversationsTable.id, conversationId));
 
   // Set ownership if not set

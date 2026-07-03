@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTable } from "@workspace/db";
-import { eq, desc, and, isNull } from "drizzle-orm";
+import { eq, desc, asc, and, isNull } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { agentOwnsNumber } from "../lib/authz.js";
 
@@ -33,7 +33,10 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   const isAdmin = req.user!.role === "admin";
   const userId = req.user!.id;
 
-  let convs = await db.select().from(conversationsTable).orderBy(desc(conversationsTable.lastMessageAt));
+  // Unread (pending) conversations pinned to top: isRead=false sorts before true.
+  // They drop back into chronological order once replied to or marked seen (isRead=true).
+  let convs = await db.select().from(conversationsTable)
+    .orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
 
   if (!isAdmin) {
     // Agents only see conversations on a number assigned to them.

@@ -54,3 +54,14 @@ the number) → double query-invalidate and double notification beep.
 fire once-per-message (e.g. the inbound beep), also carry a stable `messageId` in the payload
 and dedupe on it client-side (dedupe by id, NEVER by a time window — a time debounce silently
 drops distinct messages that arrive close together).
+
+## Unread/pending conversations pinned to top of the list
+The conversation list orders by `asc(isRead), desc(lastMessageAt)` — unread (isRead=false)
+float above read, newest-first within each group. A conversation leaves the pinned state ONLY
+when it is genuinely handled: mark-seen (`POST /conversations/:id/read`) OR a SUCCESSFUL
+outbound reply. A FAILED Telnyx send must NOT clear isRead/unreadCount (still unanswered) —
+gate the clear on `msgStatus === "sent"`. Inbound webhook sets isRead=false + unreadCount++.
+**Why:** user wanted pending chats to stay on top until replied-to or seen; clearing on a
+failed send would silently demote an unanswered chat.
+**How to apply:** keep isRead and unreadCount moving together (both set on inbound, both cleared
+on seen/successful-reply) so ordering stays consistent.
