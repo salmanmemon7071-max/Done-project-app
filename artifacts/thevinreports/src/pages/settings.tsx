@@ -150,9 +150,9 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent className="space-y-2">
               {([
-                { mode: "high" as const, label: `Diller On — $${billing?.smsHigh ?? 0.015}/SMS` },
-                { mode: "low" as const, label: `Kam — $${billing?.smsLow ?? 0.012}/SMS` },
-                { mode: "cost" as const, label: `Diller Off — sirf cost ($${billing?.smsCost ?? 0.0096})` },
+                { mode: "high" as const, label: "Diller On" },
+                { mode: "low" as const, label: "Diller Auto" },
+                { mode: "cost" as const, label: "Diller List" },
               ]).map(({ mode, label }) => {
                 const active = currentMode === mode;
                 return (
