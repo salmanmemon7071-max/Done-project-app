@@ -368,15 +368,17 @@ export type BillingModeSettingsMode = typeof BillingModeSettingsMode[keyof typeo
 
 
 export const BillingModeSettingsMode = {
-  profit: 'profit',
+  high: 'high',
+  low: 'low',
   cost: 'cost',
 } as const;
 
 export interface BillingModeSettings {
   mode: BillingModeSettingsMode;
-  smsRate: number;
-  mmsRate: number;
+  smsHigh: number;
+  smsLow: number;
   smsCost: number;
+  mmsRate: number;
   mmsCost: number;
 }
 
@@ -384,7 +386,8 @@ export type BillingModeInputMode = typeof BillingModeInputMode[keyof typeof Bill
 
 
 export const BillingModeInputMode = {
-  profit: 'profit',
+  high: 'high',
+  low: 'low',
   cost: 'cost',
 } as const;
 

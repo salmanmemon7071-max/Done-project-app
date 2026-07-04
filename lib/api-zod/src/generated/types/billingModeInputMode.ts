@@ -10,6 +10,7 @@ export type BillingModeInputMode = typeof BillingModeInputMode[keyof typeof Bill
 
 
 export const BillingModeInputMode = {
-  profit: 'profit',
+  high: 'high',
+  low: 'low',
   cost: 'cost',
 } as const;

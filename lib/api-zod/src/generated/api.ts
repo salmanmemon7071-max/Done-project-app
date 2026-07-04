@@ -1020,10 +1020,11 @@ export const SaveTelnyxSettingsResponse = zod.object({
  * @summary Get billing mode and rates
  */
 export const GetBillingModeResponse = zod.object({
-  "mode": zod.enum(['profit', 'cost']),
-  "smsRate": zod.number(),
-  "mmsRate": zod.number(),
+  "mode": zod.enum(['high', 'low', 'cost']),
+  "smsHigh": zod.number(),
+  "smsLow": zod.number(),
   "smsCost": zod.number(),
+  "mmsRate": zod.number(),
   "mmsCost": zod.number()
 })
 
@@ -1032,14 +1033,15 @@ export const GetBillingModeResponse = zod.object({
  * @summary Set billing mode
  */
 export const SaveBillingModeBody = zod.object({
-  "mode": zod.enum(['profit', 'cost'])
+  "mode": zod.enum(['high', 'low', 'cost'])
 })
 
 export const SaveBillingModeResponse = zod.object({
-  "mode": zod.enum(['profit', 'cost']),
-  "smsRate": zod.number(),
-  "mmsRate": zod.number(),
+  "mode": zod.enum(['high', 'low', 'cost']),
+  "smsHigh": zod.number(),
+  "smsLow": zod.number(),
   "smsCost": zod.number(),
+  "mmsRate": zod.number(),
   "mmsCost": zod.number()
 })
 

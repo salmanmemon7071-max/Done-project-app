@@ -1568,16 +1568,18 @@ components:
 
     BillingModeSettings:
       type: object
-      required: [mode, smsRate, mmsRate, smsCost, mmsCost]
+      required: [mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost]
       properties:
         mode:
           type: string
-          enum: [profit, cost]
-        smsRate:
+          enum: [high, low, cost]
+        smsHigh:
           type: number
-        mmsRate:
+        smsLow:
           type: number
         smsCost:
+          type: number
+        mmsRate:
           type: number
         mmsCost:
           type: number
@@ -1588,7 +1590,7 @@ components:
       properties:
         mode:
           type: string
-          enum: [profit, cost]
+          enum: [high, low, cost]
 
     TelnyxWebhookPayload:
       type: object

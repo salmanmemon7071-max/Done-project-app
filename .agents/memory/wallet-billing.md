@@ -21,12 +21,12 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - **Why:** owner's whole business is the markup (agent rate − Telnyx cost). A flat rate below any active destination's real cost silently drains the Telnyx balance.
 - **How to apply:** before lowering SMS_RATE_PER_PART or enabling new destinations (esp. Europe, ~$0.03–0.10+/part), re-check real cost via the GET /messages cost field. MMS ($0.15 flat, inbound only) has huge margin — inbound MMS real cost ~$0.005–0.01.
 
-# Billing mode toggle (profit vs cost pass-through)
-- Global admin toggle stored in settings table key `billing_mode` = "profit" (default) | "cost". Read via `getBillingMode()` in api-server billing-mode lib; defaults to "profit" when missing/invalid.
-- "profit" → charge agents the marked-up rate (SMS_RATE_PER_PART, MMS_RATE). "cost" → charge Telnyx real cost (SMS_COST_PER_PART ≈0.0096/part, MMS_COST ≈0.005) = pass-through, zero margin.
-- `smsCost(parts, mode)` and `mmsCost(mode)` are mode-aware; charging code in messages.ts (outbound) + webhook.ts (inbound SMS+MMS) must call getBillingMode() then pass mode.
-- Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsRate, mmsRate, smsCost, mmsCost}. UI = Switch in settings.tsx (ON=profit).
-- **Why:** owner wanted a one-button switch to optionally run at cost (no markup) for some periods. Cost rates are fixed approximations of measured Telnyx cost, NOT per-message actuals.
+# Billing mode selector (3 tiers: high / low / cost)
+- Global admin setting stored in settings table key `billing_mode` = "high" (default) | "low" | "cost". Read via `getBillingMode()` in api-server billing-mode lib; defaults to "high" when missing/invalid. LEGACY value "profit" maps to "high".
+- SMS rate per tier: high=SMS_RATE_PER_PART ($0.015), low=SMS_RATE_LOW_PER_PART ($0.012), cost=SMS_COST_PER_PART (≈$0.0096, Telnyx pass-through, zero margin). MMS: only "cost" drops to MMS_COST (≈$0.005); "high" & "low" both keep MMS_RATE ($0.15).
+- `smsCost(parts, mode)` / `mmsCost(mode)` are mode-aware (default "high"); charging code in messages.ts (outbound) + webhook.ts (inbound SMS+MMS) calls getBillingMode() then passes mode.
+- Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost}. Input mode enum [high,low,cost]. UI = 3 buttons in settings.tsx, active one highlighted; labelled "Diller On" (high) / "Kam" (low) / "Diller Off" (cost).
+- **Why:** owner wanted to pick between full profit, a tighter margin, or run at cost. Rates are fixed approximations of measured Telnyx cost, NOT per-message actuals. When adding a 4th tier: add rate const + extend BillingMode union + normalizeMode + openapi enum + regen + UI button.
 
 # MMS billing (inbound only)
 - MMS = flat MMS_RATE ($0.15), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.

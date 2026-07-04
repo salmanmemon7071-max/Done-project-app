@@ -7,10 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Key, Eye, EyeOff, Moon, Sun, Download } from "lucide-react";
+import { Key, Eye, EyeOff, Moon, Sun, Download, Check } from "lucide-react";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -29,15 +28,14 @@ export default function SettingsPage() {
     query: { enabled: user?.role === "admin", queryKey: getGetBillingModeQueryKey() },
   });
   const saveBilling = useSaveBillingMode();
-  const profitOn = billing?.mode !== "cost";
+  const currentMode = billing?.mode ?? "high";
 
-  function handleToggleBilling(checked: boolean) {
-    const mode = checked ? "profit" : "cost";
+  function handleSetMode(mode: "high" | "low" | "cost") {
     saveBilling.mutate(
       { data: { mode } },
       {
         onSuccess: () => {
-          toast({ title: "Saved", description: checked ? "Profit rate on — aapka rate katega" : "Profit off — sirf Telnyx ka asli cost katega" });
+          toast({ title: "Saved" });
           queryClient.invalidateQueries({ queryKey: getGetBillingModeQueryKey() });
         },
         onError: () => toast({ title: "Error", description: "Billing mode save nahi hua", variant: "destructive" }),
@@ -150,11 +148,26 @@ export default function SettingsPage() {
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Billing Mode</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-background border border-border">
-                <p className="text-sm font-medium">Diller {profitOn ? "On" : "Off"}</p>
-                <Switch checked={profitOn} onCheckedChange={handleToggleBilling} disabled={saveBilling.isPending} />
-              </div>
+            <CardContent className="space-y-2">
+              {([
+                { mode: "high" as const, label: `Diller On — $${billing?.smsHigh ?? 0.015}/SMS` },
+                { mode: "low" as const, label: `Kam — $${billing?.smsLow ?? 0.012}/SMS` },
+                { mode: "cost" as const, label: `Diller Off — sirf cost ($${billing?.smsCost ?? 0.0096})` },
+              ]).map(({ mode, label }) => {
+                const active = currentMode === mode;
+                return (
+                  <Button
+                    key={mode}
+                    variant={active ? "default" : "outline"}
+                    className="w-full justify-between"
+                    disabled={saveBilling.isPending}
+                    onClick={() => handleSetMode(mode)}
+                  >
+                    <span>{label}</span>
+                    {active && <Check className="w-4 h-4" />}
+                  </Button>
+                );
+              })}
             </CardContent>
           </Card>
         )}

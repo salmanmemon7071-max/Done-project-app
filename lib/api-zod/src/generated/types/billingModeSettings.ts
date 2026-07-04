@@ -9,8 +9,9 @@ import type { BillingModeSettingsMode } from './billingModeSettingsMode';
 
 export interface BillingModeSettings {
   mode: BillingModeSettingsMode;
-  smsRate: number;
-  mmsRate: number;
+  smsHigh: number;
+  smsLow: number;
   smsCost: number;
+  mmsRate: number;
   mmsCost: number;
 }
