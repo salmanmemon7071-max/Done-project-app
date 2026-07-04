@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, boolean, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -20,6 +20,9 @@ export const conversationsTable = pgTable("conversations", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
   contactFromUnique: uniqueIndex("conversations_contact_from_unique").on(t.contactPhone, t.fromNumber),
+  listOrderIdx: index("conversations_list_order_idx").on(t.isRead, t.lastMessageAt),
+  fromNumberIdx: index("conversations_from_number_idx").on(t.fromNumber),
+  lastMessageAtIdx: index("conversations_last_message_at_idx").on(t.lastMessageAt),
 }));
 
 export const insertConversationSchema = createInsertSchema(conversationsTable).omit({ id: true, createdAt: true });

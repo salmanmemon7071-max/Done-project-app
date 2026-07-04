@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTable } from "@workspace/db";
-import { eq, desc, asc, and, isNull } from "drizzle-orm";
+import { eq, desc, asc, and, isNull, inArray, or, gt, ilike } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { agentOwnsNumber } from "../lib/authz.js";
 
@@ -33,37 +33,62 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   const isAdmin = req.user!.role === "admin";
   const userId = req.user!.id;
 
-  // Unread (pending) conversations pinned to top: isRead=false sorts before true.
-  // They drop back into chronological order once replied to or marked seen (isRead=true).
-  let convs = await db.select().from(conversationsTable)
-    .orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
+  // Build all filters as SQL WHERE clauses and resolve contact/agent via a single
+  // JOIN — avoids the old N+1 (one contact + one agent lookup per conversation).
+  const conditions = [];
 
   if (!isAdmin) {
     // Agents only see conversations on a number assigned to them.
-    const myNumbers = new Set(
-      (await db.select().from(phonesTable).where(eq(phonesTable.assignedAgentId, userId)))
-        .map(p => p.number)
-    );
-    convs = convs.filter(c => c.fromNumber !== null && myNumbers.has(c.fromNumber));
+    const myNumbers = (await db.select({ number: phonesTable.number }).from(phonesTable)
+      .where(eq(phonesTable.assignedAgentId, userId))).map(p => p.number);
+    if (myNumbers.length === 0) { res.json([]); return; }
+    conditions.push(inArray(conversationsTable.fromNumber, myNumbers));
   }
 
   if (filter === "unread") {
-    convs = convs.filter(c => !c.isRead);
+    conditions.push(eq(conversationsTable.isRead, false));
   } else if (filter === "assigned_to_me") {
-    convs = convs.filter(c => c.assignedAgentId === userId);
+    conditions.push(eq(conversationsTable.assignedAgentId, userId));
   } else if (filter === "recent") {
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    convs = convs.filter(c => c.lastMessageAt && c.lastMessageAt > cutoff);
+    conditions.push(gt(conversationsTable.lastMessageAt, cutoff));
   }
 
   if (search) {
-    const s = (search as string).toLowerCase();
-    convs = convs.filter(c =>
-      c.contactPhone.includes(s) || (c.lastMessage || "").toLowerCase().includes(s)
-    );
+    const s = `%${search as string}%`;
+    conditions.push(or(
+      ilike(conversationsTable.contactPhone, s),
+      ilike(conversationsTable.lastMessage, s),
+    ));
   }
 
-  res.json(await Promise.all(convs.map(formatConversation)));
+  // Unread (pending) conversations pinned to top: isRead=false sorts before true.
+  // They drop back into chronological order once replied to or marked seen (isRead=true).
+  const rows = await db.select({
+    c: conversationsTable,
+    contactName: contactsTable.name,
+    agentId: usersTable.id,
+    agentUsername: usersTable.username,
+    agentName: usersTable.name,
+    agentRole: usersTable.role,
+  })
+    .from(conversationsTable)
+    .leftJoin(contactsTable, eq(contactsTable.id, conversationsTable.contactId))
+    .leftJoin(usersTable, eq(usersTable.id, conversationsTable.assignedAgentId))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
+
+  res.json(rows.map(r => ({
+    id: r.c.id, contactPhone: r.c.contactPhone, contactName: r.contactName ?? null, contactId: r.c.contactId,
+    assignedAgentId: r.c.assignedAgentId,
+    assignedAgent: r.agentId
+      ? { id: r.agentId, username: r.agentUsername, name: r.agentName, role: r.agentRole }
+      : null,
+    phoneNumberId: r.c.phoneNumberId, fromNumber: r.c.fromNumber, lastMessage: r.c.lastMessage,
+    lastMessageAt: r.c.lastMessageAt?.toISOString() ?? null,
+    unreadCount: r.c.unreadCount, isRead: r.c.isRead, isBlocked: r.c.isBlocked,
+    createdAt: r.c.createdAt.toISOString(),
+  })));
 });
 
 router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {

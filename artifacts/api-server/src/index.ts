@@ -2,6 +2,7 @@ import { createServer } from "http";
 import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { initSocket } from "./lib/socket.js";
+import { startCleanupJob } from "./lib/cleanup.js";
 import { db } from "@workspace/db";
 import { usersTable, walletsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -37,4 +38,5 @@ server.listen(port, async (err?: Error) => {
   }
   logger.info({ port }, "Server listening");
   await seedAdminIfNeeded().catch(e => logger.error(e, "Seed error"));
+  startCleanupJob();
 });

@@ -50,7 +50,7 @@ router.patch("/users/:id", requireAuth, requireAdmin, async (req: AuthRequest, r
   if (email !== undefined) updates.email = email;
   if (password) {
     updates.passwordHash = await bcrypt.hash(password, 10);
-    updates.tokenVersion = sql`${usersTable.tokenVersion} + 1`;
+    updates.tokenVersion = sql`${usersTable.tokenVersion} + 1` as unknown as number;
   }
   const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.id, id)).returning();
   if (!user) { res.status(404).json({ error: "Not found" }); return; }

@@ -8,3 +8,4 @@
 - [Blocked-storage resilience](blocked-storage-resilience.md) — browsers can throw on localStorage; use safeStorage everywhere + keep api-client token getter pointed at the same store or blocked sessions 401.
 - [Agent Performance stats & reset](agent-performance-stats.md) — daily/weekly reset at 4 AM PKT (Asia/Karachi); agent.name is often "" not NULL so fall back with truthy check, not `??`.
 - [Session invalidation](session-invalidation.md) — password change bumps users.tokenVersion; JWT carries it, requireAuth+socket handshake reject mismatches, disconnectUser drops live sockets. Use version not iat timestamp.
+- [Chat retention & cleanup](chat-retention-cleanup.md) — 72h auto-delete keyed on last activity (coalesce lastMessageAt,createdAt); keep GET /conversations a single JOIN with SQL-side filters (no N+1) or agents hang.
