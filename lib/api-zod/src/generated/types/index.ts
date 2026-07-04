@@ -15,6 +15,7 @@ export * from './billingModeSettings';
 export * from './billingModeSettingsMode';
 export * from './blockedNumber';
 export * from './blockInput';
+export * from './changePassword200';
 export * from './changePasswordInput';
 export * from './contact';
 export * from './contactInput';

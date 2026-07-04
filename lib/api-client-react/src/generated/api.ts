@@ -27,6 +27,7 @@ import type {
   BillingModeSettings,
   BlockInput,
   BlockedNumber,
+  ChangePassword200,
   ChangePasswordInput,
   Contact,
   ContactInput,
@@ -396,9 +397,9 @@ export const getChangePasswordUrl = () => {
 /**
  * @summary Change password
  */
-export const changePassword = async (changePasswordInput: ChangePasswordInput, options?: RequestInit): Promise<void> => {
+export const changePassword = async (changePasswordInput: ChangePasswordInput, options?: RequestInit): Promise<ChangePassword200> => {
 
-  return customFetch<void>(getChangePasswordUrl(),
+  return customFetch<ChangePassword200>(getChangePasswordUrl(),
   {
     ...options,
     method: 'POST',

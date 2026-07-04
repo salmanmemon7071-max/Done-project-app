@@ -6,6 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { signToken } from "../lib/auth.js";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
+import { disconnectUser } from "../lib/socket.js";
 
 const router = Router();
 
@@ -32,7 +33,7 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
 
-  const token = signToken({ userId: user.id, username: user.username, role: user.role });
+  const token = signToken({ userId: user.id, username: user.username, role: user.role, tokenVersion: user.tokenVersion });
   await logActivity(user.id, "login", `User ${user.username} logged in`);
 
   res.json({
@@ -75,8 +76,11 @@ router.post("/auth/change-password", requireAuth, async (req: AuthRequest, res) 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!valid) { res.status(400).json({ error: "Current password incorrect" }); return; }
   const newHash = await bcrypt.hash(newPassword, 10);
-  await db.update(usersTable).set({ passwordHash: newHash }).where(eq(usersTable.id, user.id));
-  res.json({ message: "Password changed" });
+  const newVersion = user.tokenVersion + 1;
+  await db.update(usersTable).set({ passwordHash: newHash, tokenVersion: newVersion }).where(eq(usersTable.id, user.id));
+  disconnectUser(user.id);
+  const token = signToken({ userId: user.id, username: user.username, role: user.role, tokenVersion: newVersion });
+  res.json({ message: "Password changed", token });
 });
 
 export default router;

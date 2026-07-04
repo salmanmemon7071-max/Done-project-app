@@ -1,7 +1,7 @@
 import { Server as SocketIOServer } from "socket.io";
 import type { Server as HttpServer } from "http";
 import { db } from "@workspace/db";
-import { conversationsTable, phonesTable } from "@workspace/db";
+import { conversationsTable, phonesTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { verifyToken } from "./auth.js";
 
@@ -24,11 +24,17 @@ export function initSocket(server: HttpServer): SocketIOServer {
   });
 
   // Authenticate every socket connection via JWT. Never trust a client-sent userId.
-  io.use((socket, next) => {
+  // Also reject tokens whose version is stale (password changed since issue).
+  io.use(async (socket, next) => {
     const token = (socket.handshake.auth?.token
       || socket.handshake.query?.token) as string | undefined;
     const payload = token ? verifyToken(token) : null;
     if (!payload) { next(new Error("Unauthorized")); return; }
+    const [u] = await db.select().from(usersTable)
+      .where(eq(usersTable.id, payload.userId)).limit(1);
+    if (!u || u.status !== "active" || u.tokenVersion !== payload.tokenVersion) {
+      next(new Error("Unauthorized")); return;
+    }
     (socket.data as { user: SocketUser }).user = {
       id: payload.userId, username: payload.username, role: payload.role,
     };
@@ -60,6 +66,11 @@ export function initSocket(server: HttpServer): SocketIOServer {
 
 export function getIo(): SocketIOServer | null {
   return io;
+}
+
+// Force-disconnect all live sockets for a user (e.g. after password change).
+export function disconnectUser(userId: number): void {
+  io?.in(`user:${userId}`).disconnectSockets(true);
 }
 
 // new_message goes only to the (authorized) conversation room. conversation_updated

@@ -402,6 +402,11 @@ export interface TelnyxWebhookPayload {
   [key: string]: unknown;
  }
 
+export type ChangePassword200 = {
+  message: string;
+  token: string;
+};
+
 export type ListUsersParams = {
 role?: string;
 status?: string;

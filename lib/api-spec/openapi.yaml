@@ -96,6 +96,16 @@ paths:
       responses:
         "200":
           description: Password changed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  token:
+                    type: string
+                required: [message, token]
 
   # ─── USERS ──────────────────────────────────────────────────────
   /users:

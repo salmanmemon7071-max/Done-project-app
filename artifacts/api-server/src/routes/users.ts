@@ -2,9 +2,10 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { db } from "@workspace/db";
 import { usersTable, walletsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
+import { disconnectUser } from "../lib/socket.js";
 
 const router = Router();
 
@@ -47,9 +48,13 @@ router.patch("/users/:id", requireAuth, requireAdmin, async (req: AuthRequest, r
   const updates: Partial<typeof usersTable.$inferInsert> = {};
   if (name !== undefined) updates.name = name;
   if (email !== undefined) updates.email = email;
-  if (password) updates.passwordHash = await bcrypt.hash(password, 10);
+  if (password) {
+    updates.passwordHash = await bcrypt.hash(password, 10);
+    updates.tokenVersion = sql`${usersTable.tokenVersion} + 1`;
+  }
   const [user] = await db.update(usersTable).set(updates).where(eq(usersTable.id, id)).returning();
   if (!user) { res.status(404).json({ error: "Not found" }); return; }
+  if (password) disconnectUser(id);
   res.json(formatUser(user));
 });
 

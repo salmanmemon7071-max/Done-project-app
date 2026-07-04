@@ -41,6 +41,11 @@ export async function requireAuth(
     return;
   }
 
+  if (payload.tokenVersion !== user[0].tokenVersion) {
+    res.status(401).json({ error: "Password changed. Please log in again." });
+    return;
+  }
+
   req.user = { id: user[0].id, username: user[0].username, role: user[0].role };
   next();
 }

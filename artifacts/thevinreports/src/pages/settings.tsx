@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/contexts/ThemeContext";
+import { safeStorage } from "@/lib/safeStorage";
 import { Key, Eye, EyeOff, Moon, Sun, Download, Check } from "lucide-react";
 
 export default function SettingsPage() {
@@ -62,7 +63,11 @@ export default function SettingsPage() {
     changePassword.mutate(
       { data: { currentPassword, newPassword } },
       {
-        onSuccess: () => { setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); toast({ title: "Password changed" }); },
+        onSuccess: (res) => {
+          setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+          if (res?.token) safeStorage.setItem("auth_token", res.token);
+          toast({ title: "Password changed" });
+        },
         onError: () => toast({ title: "Error", description: "Current password incorrect", variant: "destructive" }),
       },
     );

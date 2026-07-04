@@ -70,7 +70,10 @@ export const ChangePasswordBody = zod.object({
   "newPassword": zod.string()
 })
 
-export const ChangePasswordResponse = zod.unknown()
+export const ChangePasswordResponse = zod.object({
+  "message": zod.string(),
+  "token": zod.string()
+})
 
 
 /**
