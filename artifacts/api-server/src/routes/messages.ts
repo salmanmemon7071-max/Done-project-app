@@ -144,7 +144,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     if (wallet) {
       const parts = computeParts(body, telnyxParts);
       const mode = await getBillingMode();
-      const cost = smsCost(parts, mode);
+      const cost = smsCost(parts, mode, conv.fromNumber);
       // Allow the balance to go negative — the agent may owe for the last message.
       const newBalance = parseFloat(wallet.balance) - cost;
       await db.update(walletsTable).set({

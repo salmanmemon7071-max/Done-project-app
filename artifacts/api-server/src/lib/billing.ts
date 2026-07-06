@@ -10,6 +10,9 @@ export type BillingMode = "high" | "low" | "cost";
 // SMS profit rates — what the app charges agents (includes markup over Telnyx).
 export const SMS_RATE_PER_PART = 0.015;       // "high"
 export const SMS_RATE_LOW_PER_PART = 0.012;   // "low"
+// Netherlands (+31) SMS: flat per-part rate that OVERRIDES the billing mode for +31
+// app numbers. Europe costs far more than US/CA, so NL is priced on its own.
+export const SMS_RATE_NL_PER_PART = 0.018;
 // Flat rate for a received MMS (picture / pdf / sticker / any media message).
 // Inbound only for now — the app does not send MMS yet.
 export const MMS_RATE = 0.15;
@@ -35,9 +38,28 @@ export function smsRateForMode(mode: BillingMode): number {
   return SMS_RATE_PER_PART;
 }
 
-// Total cost for an SMS given its part count and billing mode, rounded to 4 decimals.
-export function smsCost(parts: number, mode: BillingMode = "high"): number {
-  return Math.round(smsRateForMode(mode) * Math.max(1, parts) * 10000) / 10000;
+// Country/destination overrides keyed by the APP number's dial prefix (matched with
+// startsWith). A match returns a flat per-part rate that OVERRIDES the billing mode —
+// e.g. Netherlands (+31) always bills at its own rate because Europe costs far more
+// than US/CA. Add more { prefix, rate } entries here for other countries.
+const COUNTRY_SMS_RATES: Array<{ prefix: string; rate: number }> = [
+  { prefix: "+31", rate: SMS_RATE_NL_PER_PART },
+];
+
+// Per-part SMS rate for a given app number + billing mode. A country-prefix override
+// (e.g. +31 Netherlands) takes precedence; otherwise falls back to the mode rate.
+export function smsRateFor(mode: BillingMode, fromNumber?: string | null): number {
+  if (fromNumber) {
+    const hit = COUNTRY_SMS_RATES.find(c => fromNumber.startsWith(c.prefix));
+    if (hit) return hit.rate;
+  }
+  return smsRateForMode(mode);
+}
+
+// Total cost for an SMS given its part count, billing mode, and (optionally) the app
+// number sending/receiving it — used to apply country overrides. Rounded to 4 decimals.
+export function smsCost(parts: number, mode: BillingMode = "high", fromNumber?: string | null): number {
+  return Math.round(smsRateFor(mode, fromNumber) * Math.max(1, parts) * 10000) / 10000;
 }
 
 // Flat charge for a received MMS given the billing mode.

@@ -28,6 +28,13 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost}. Input mode enum [high,low,cost]. UI = 3 buttons in settings.tsx, active one highlighted; labelled "Diller On" (high) / "Kam" (low) / "Diller Off" (cost).
 - **Why:** owner wanted to pick between full profit, a tighter margin, or run at cost. Rates are fixed approximations of measured Telnyx cost, NOT per-message actuals. When adding a 4th tier: add rate const + extend BillingMode union + normalizeMode + openapi enum + regen + UI button.
 
+# Country-prefix SMS rate override (destination pricing)
+- SMS rate can be overridden per country by the APP number's dial prefix, BEFORE the mode rate. In billing.ts: `COUNTRY_SMS_RATES` (array of {prefix, rate}) + `smsRateFor(mode, fromNumber)`; `smsCost(parts, mode, fromNumber?)` takes the app number. Netherlands `+31` = $0.018/part flat.
+- The override wins over billing_mode (high/low/cost) — a +31 number bills $0.018 even in cost/low mode.
+- **Prefix is matched on the APP's own number (`conv.fromNumber`), NOT the contact.** Inbound webhook stores `fromNumber: to` (our Telnyx number), so both inbound (webhook.ts) and outbound (messages.ts) pass `conv.fromNumber`. MMS is NOT overridden (stays flat MMS_RATE).
+- **Why:** Europe (esp. NL) real Telnyx cost is far higher than US/CA ($0.03–0.10+/part vs ~$0.0096), so a flat global rate loses money abroad. NOTE: $0.018 may still be below NL real cost — owner chose it explicitly; re-verify real cost via GET /v2/messages if margin matters.
+- **How to add a country:** append `{ prefix, rate }` to COUNTRY_SMS_RATES. No schema/UI change needed (rates are code constants).
+
 # MMS billing (inbound only)
 - MMS = flat MMS_RATE ($0.15), NOT per-part. App does NOT send MMS yet — only inbound MMS is billed.
 - Detect via isMmsPayload: payload.type === "MMS" OR payload.media[] non-empty (Telnyx inbound webhook).

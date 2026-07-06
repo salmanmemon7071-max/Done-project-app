@@ -95,7 +95,7 @@ router.post("/webhook/telnyx", async (req, res) => {
         if (wallet) {
           const parts = computeParts(body, payload?.parts);
           const mode = await getBillingMode();
-          const cost = isMms ? mmsCost(mode) : smsCost(parts, mode);
+          const cost = isMms ? mmsCost(mode) : smsCost(parts, mode, conv.fromNumber);
           const note = isMms
             ? `MMS received (picture) in conversation ${conv.id}`
             : `SMS received (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conv.id}`;
