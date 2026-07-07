@@ -3,13 +3,13 @@
 //
 // Three billing modes, chosen by the admin via the "billing_mode" setting:
 //   - "high" (default): full profit rate  → SMS $0.015/part.
-//   - "low":            lower profit rate → SMS $0.012/part (tighter margin).
+//   - "low":            lower profit rate → SMS $0.010/part (tighter margin).
 //   - "cost":           Telnyx real cost  → SMS ~$0.0096/part (pass-through, no margin).
 export type BillingMode = "high" | "low" | "cost";
 
 // SMS profit rates — what the app charges agents (includes markup over Telnyx).
 export const SMS_RATE_PER_PART = 0.015;       // "high"
-export const SMS_RATE_LOW_PER_PART = 0.012;   // "low"
+export const SMS_RATE_LOW_PER_PART = 0.010;   // "low"
 // Netherlands (+31) SMS: flat per-part rate that OVERRIDES the billing mode for +31
 // app numbers. Europe costs far more than US/CA, so NL is priced on its own.
 export const SMS_RATE_NL_PER_PART = 0.018;

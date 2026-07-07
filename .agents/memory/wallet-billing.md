@@ -23,7 +23,7 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 
 # Billing mode selector (3 tiers: high / low / cost)
 - Global admin setting stored in settings table key `billing_mode` = "high" (default) | "low" | "cost". Read via `getBillingMode()` in api-server billing-mode lib; defaults to "high" when missing/invalid. LEGACY value "profit" maps to "high".
-- SMS rate per tier: high=SMS_RATE_PER_PART ($0.015), low=SMS_RATE_LOW_PER_PART ($0.012), cost=SMS_COST_PER_PART (≈$0.0096, Telnyx pass-through, zero margin). MMS: only "cost" drops to MMS_COST (≈$0.005); "high" & "low" both keep MMS_RATE ($0.15).
+- SMS rate per tier: high=SMS_RATE_PER_PART ($0.015), low=SMS_RATE_LOW_PER_PART ($0.010), cost=SMS_COST_PER_PART (≈$0.0096, Telnyx pass-through, zero margin). MMS: only "cost" drops to MMS_COST (≈$0.005); "high" & "low" both keep MMS_RATE ($0.15).
 - `smsCost(parts, mode)` / `mmsCost(mode)` are mode-aware (default "high"); charging code in messages.ts (outbound) + webhook.ts (inbound SMS+MMS) calls getBillingMode() then passes mode.
 - Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost}. Input mode enum [high,low,cost]. UI = 3 buttons in settings.tsx, active one highlighted; labelled "Diller On" (high) / "Kam" (low) / "Diller Off" (cost).
 - **Why:** owner wanted to pick between full profit, a tighter margin, or run at cost. Rates are fixed approximations of measured Telnyx cost, NOT per-message actuals. When adding a 4th tier: add rate const + extend BillingMode union + normalizeMode + openapi enum + regen + UI button.
