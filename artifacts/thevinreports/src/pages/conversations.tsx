@@ -203,7 +203,9 @@ export default function ConversationsPage() {
     p => user?.role === "admin" || p.assignedAgentId === user?.id
   ) ?? [];
 
-  const isOwnedByOther = user?.role === "agent" && selectedConv?.assignedAgentId && selectedConv.assignedAgentId !== user.id;
+  // Ownership no longer blocks sending — any agent may message any customer
+  // from their own number (owner requirement, July 2026).
+  const isOwnedByOther = false;
 
   // Default the "new chat" from-number to the first available number.
   useEffect(() => {

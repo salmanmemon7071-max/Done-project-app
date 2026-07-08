@@ -43,15 +43,9 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     .where(eq(conversationsTable.id, conversationId)).limit(1);
   if (!conv) { res.status(404).json({ error: "Conversation not found" }); return; }
 
-  // Check ownership if not admin
-  if (req.user!.role !== "admin" && conv.contactPhone) {
-    const [contact] = await db.select().from(contactsTable)
-      .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
-    if (contact?.ownerAgentId && contact.ownerAgentId !== req.user!.id) {
-      res.status(403).json({ error: "This customer is assigned to another agent." });
-      return;
-    }
-  }
+  // NOTE: contact ownership is intentionally NOT a send-blocker — any agent may
+  // message any customer from their own number (owner requirement, July 2026).
+  // Ownership is kept only as a default for inbound billing attribution.
 
   // Defense-in-depth: a non-admin agent may only send from their OWN assigned
   // number — never an unassigned/shared number or another agent's number.
@@ -125,15 +119,21 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     ...(msgStatus === "sent" ? { isRead: true, unreadCount: 0 } : {}),
   }).where(eq(conversationsTable.id, conversationId));
 
-  // Set ownership if not set
+  // Billing attribution: the agent who replies in THIS conversation gets its
+  // inbound charges. Contact-level owner is only a fallback default (first
+  // agent to ever message the customer) — it no longer blocks anyone.
+  // Only a SUCCESSFUL send takes over attribution — a failed attempt must not
+  // steal future inbound charges from the current assignee.
+  if (req.user!.role === "agent" && msgStatus === "sent" && conv.assignedAgentId !== req.user!.id) {
+    await db.update(conversationsTable).set({ assignedAgentId: req.user!.id })
+      .where(eq(conversationsTable.id, conversationId));
+  }
   if (conv.contactPhone) {
     const [contact] = await db.select().from(contactsTable)
       .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
-    if (contact && !contact.ownerAgentId) {
+    if (contact && !contact.ownerAgentId && req.user!.role === "agent" && msgStatus === "sent") {
       await db.update(contactsTable).set({ ownerAgentId: req.user!.id })
         .where(eq(contactsTable.id, contact.id));
-      await db.update(conversationsTable).set({ assignedAgentId: req.user!.id })
-        .where(eq(conversationsTable.id, conversationId));
     }
   }
 

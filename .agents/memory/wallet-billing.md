@@ -50,3 +50,8 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Agents must NOT see deductions/usage/notes/balances — only admin deposits (type==="recharge").
 - **Why:** hiding it only in the frontend still leaks the full ledger via the network response/devtools.
 - **How to apply:** enforce in `GET /wallets/:userId/transactions` — if role !== "admin", return recharge rows with minimal fields only. Keep the frontend filter too as defense-in-depth.
+
+# Ownership no longer blocks sending (July 2026 owner decision)
+- Any agent may SMS any customer from their OWN assigned number — the 403 "assigned to another agent" block was removed by owner request (no chat-transfer needed).
+- Attribution rule: a SUCCESSFUL outbound send reassigns conversations.assignedAgentId to the sender (inbound charges follow the last replier); contact.ownerAgentId is only a first-time fallback. Failed sends must NEVER change either — that was a caught regression.
+- **Why:** owner wants agents to freely work the same customer; ownership retained purely for inbound billing attribution.
