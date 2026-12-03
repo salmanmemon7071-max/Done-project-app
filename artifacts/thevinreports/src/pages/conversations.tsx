@@ -237,6 +237,20 @@ export default function ConversationsPage() {
     };
   }, [user?.id, queryClient]);
 
+  // Serverless deployments have no persistent Socket.IO connection, so poll
+  // the active conversation and list every few seconds instead.
+  useEffect(() => {
+    if (import.meta.env.VITE_DISABLE_SOCKET !== "true") return;
+    const poll = () => {
+      queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      if (selectedId) {
+        queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(selectedId) });
+      }
+    };
+    const interval = window.setInterval(poll, 5000);
+    return () => window.clearInterval(interval);
+  }, [selectedId, queryClient]);
+
   useEffect(() => {
     if (selectedId) {
       markRead.mutate({ id: selectedId });
