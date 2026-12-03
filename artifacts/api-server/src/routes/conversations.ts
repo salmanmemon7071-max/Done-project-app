@@ -156,7 +156,7 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
@@ -169,7 +169,7 @@ router.delete("/conversations/:id", requireAuth, async (req: AuthRequest, res) =
   if (req.user!.role !== "admin") {
     res.status(403).json({ error: "Admin access required" }); return;
   }
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   await db.transaction(async (tx) => {
@@ -180,7 +180,7 @@ router.delete("/conversations/:id", requireAuth, async (req: AuthRequest, res) =
 });
 
 router.post("/conversations/:id/read", requireAuth, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
   if (!conv) { res.status(404).json({ error: "Not found" }); return; }
   if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {

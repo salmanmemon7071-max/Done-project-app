@@ -22,7 +22,7 @@ router.post("/blocked", requireAuth, requireAdmin, async (req: AuthRequest, res)
 });
 
 router.delete("/blocked/:id", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [b] = await db.select().from(blockedNumbersTable).where(eq(blockedNumbersTable.id, id)).limit(1);
   if (b) {
     await db.update(contactsTable).set({ isBlocked: false }).where(eq(contactsTable.phone, b.phone));

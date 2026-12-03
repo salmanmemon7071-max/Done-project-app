@@ -15,7 +15,7 @@ import { getBillingMode } from "../lib/billing-mode.js";
 const router = Router();
 
 router.get("/conversations/:conversationId/messages", requireAuth, async (req: AuthRequest, res) => {
-  const conversationId = parseInt(req.params.conversationId);
+  const conversationId = parseInt(req.params.conversationId as string, 10);
   const [conv] = await db.select().from(conversationsTable)
     .where(eq(conversationsTable.id, conversationId)).limit(1);
   if (!conv) { res.status(404).json({ error: "Conversation not found" }); return; }
@@ -34,7 +34,7 @@ router.get("/conversations/:conversationId/messages", requireAuth, async (req: A
 });
 
 router.post("/conversations/:conversationId/messages", requireAuth, async (req: AuthRequest, res) => {
-  const conversationId = parseInt(req.params.conversationId);
+  const conversationId = parseInt(req.params.conversationId as string, 10);
   const { body } = req.body;
   if (!body) { res.status(400).json({ error: "body required" }); return; }
 

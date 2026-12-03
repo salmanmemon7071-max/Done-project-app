@@ -7,7 +7,7 @@ import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 const router = Router();
 
 router.get("/contacts/:contactId/notes", requireAuth, async (req, res) => {
-  const contactId = parseInt(req.params.contactId);
+  const contactId = parseInt(req.params.contactId as string, 10);
   const notes = await db.select().from(notesTable).where(eq(notesTable.contactId, contactId));
   const result = await Promise.all(notes.map(async n => {
     let agentName = null;
@@ -21,7 +21,7 @@ router.get("/contacts/:contactId/notes", requireAuth, async (req, res) => {
 });
 
 router.post("/contacts/:contactId/notes", requireAuth, async (req: AuthRequest, res) => {
-  const contactId = parseInt(req.params.contactId);
+  const contactId = parseInt(req.params.contactId as string, 10);
   const { body } = req.body;
   if (!body) { res.status(400).json({ error: "body required" }); return; }
   const [note] = await db.insert(notesTable).values({ contactId, agentId: req.user!.id, body }).returning();
@@ -29,7 +29,7 @@ router.post("/contacts/:contactId/notes", requireAuth, async (req: AuthRequest, 
 });
 
 router.delete("/contacts/:contactId/notes/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   await db.delete(notesTable).where(eq(notesTable.id, id));
   res.status(204).send();
 });

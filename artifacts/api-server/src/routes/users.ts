@@ -36,14 +36,14 @@ router.post("/users", requireAuth, requireAdmin, async (req: AuthRequest, res) =
 });
 
 router.get("/users/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Not found" }); return; }
   res.json(formatUser(user));
 });
 
 router.patch("/users/:id", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const { name, email, password } = req.body;
   const updates: Partial<typeof usersTable.$inferInsert> = {};
   if (name !== undefined) updates.name = name;
@@ -59,14 +59,14 @@ router.patch("/users/:id", requireAuth, requireAdmin, async (req: AuthRequest, r
 });
 
 router.delete("/users/:id", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   await db.delete(usersTable).where(eq(usersTable.id, id));
   await logActivity(req.user!.id, "delete_user", `Deleted user ID ${id}`);
   res.status(204).send();
 });
 
 router.patch("/users/:id/status", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const { status } = req.body;
   const [user] = await db.update(usersTable).set({ status }).where(eq(usersTable.id, id)).returning();
   if (!user) { res.status(404).json({ error: "Not found" }); return; }
@@ -75,7 +75,7 @@ router.patch("/users/:id/status", requireAuth, requireAdmin, async (req: AuthReq
 });
 
 router.get("/users/:id/online-status", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
   if (!user) { res.status(404).json({ error: "Not found" }); return; }
   res.json({ userId: id, isOnline: user.isOnline, lastSeen: user.lastSeen?.toISOString() ?? null });

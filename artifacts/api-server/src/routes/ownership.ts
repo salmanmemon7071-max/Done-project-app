@@ -8,7 +8,7 @@ import { logActivity } from "../lib/log.js";
 const router = Router();
 
 router.get("/ownership/:contactId", requireAuth, async (req, res) => {
-  const contactId = parseInt(req.params.contactId);
+  const contactId = parseInt(req.params.contactId as string, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, contactId)).limit(1);
   if (!contact) { res.status(404).json({ error: "Not found" }); return; }
   let agent = null;
@@ -20,7 +20,7 @@ router.get("/ownership/:contactId", requireAuth, async (req, res) => {
 });
 
 router.post("/ownership/:contactId/transfer", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const contactId = parseInt(req.params.contactId);
+  const contactId = parseInt(req.params.contactId as string, 10);
   const { toAgentId } = req.body;
   const [contact] = await db.update(contactsTable).set({ ownerAgentId: toAgentId })
     .where(eq(contactsTable.id, contactId)).returning();

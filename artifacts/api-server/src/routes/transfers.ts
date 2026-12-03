@@ -31,7 +31,7 @@ router.post("/transfers", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.post("/transfers/:id/approve", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [tr] = await db.update(transferRequestsTable).set({ status: "approved" })
     .where(eq(transferRequestsTable.id, id)).returning();
   if (!tr) { res.status(404).json({ error: "Not found" }); return; }
@@ -40,7 +40,7 @@ router.post("/transfers/:id/approve", requireAuth, requireAdmin, async (req: Aut
 });
 
 router.post("/transfers/:id/reject", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [tr] = await db.update(transferRequestsTable).set({ status: "rejected" })
     .where(eq(transferRequestsTable.id, id)).returning();
   if (!tr) { res.status(404).json({ error: "Not found" }); return; }

@@ -16,7 +16,7 @@ function formatWallet(w: typeof walletsTable.$inferSelect) {
 }
 
 router.get("/wallets/:userId", requireAuth, async (req: AuthRequest, res) => {
-  const userId = parseInt(req.params.userId);
+  const userId = parseInt(req.params.userId as string, 10);
   if (req.user!.role !== "admin" && req.user!.id !== userId) {
     res.status(403).json({ error: "Forbidden" }); return;
   }
@@ -26,7 +26,7 @@ router.get("/wallets/:userId", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.post("/wallets/:userId/recharge", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const userId = parseInt(req.params.userId);
+  const userId = parseInt(req.params.userId as string, 10);
   const { amount, note } = req.body;
   const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
   if (!wallet) { res.status(404).json({ error: "Wallet not found" }); return; }
@@ -45,7 +45,7 @@ router.post("/wallets/:userId/recharge", requireAuth, requireAdmin, async (req: 
 });
 
 router.post("/wallets/:userId/deduct", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const userId = parseInt(req.params.userId);
+  const userId = parseInt(req.params.userId as string, 10);
   const { amount, note } = req.body;
   const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
   if (!wallet) { res.status(404).json({ error: "Wallet not found" }); return; }
@@ -64,7 +64,7 @@ router.post("/wallets/:userId/deduct", requireAuth, requireAdmin, async (req: Au
 });
 
 router.get("/wallets/:userId/transactions", requireAuth, async (req: AuthRequest, res) => {
-  const userId = parseInt(req.params.userId);
+  const userId = parseInt(req.params.userId as string, 10);
   if (req.user!.role !== "admin" && req.user!.id !== userId) {
     res.status(403).json({ error: "Forbidden" }); return;
   }

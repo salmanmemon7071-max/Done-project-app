@@ -41,14 +41,14 @@ router.post("/contacts", requireAuth, async (req: AuthRequest, res) => {
 });
 
 router.get("/contacts/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
   if (!contact) { res.status(404).json({ error: "Not found" }); return; }
   res.json(await formatContact(contact));
 });
 
 router.patch("/contacts/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const { name, phone, email } = req.body;
   const updates: Partial<typeof contactsTable.$inferInsert> = {};
   if (name !== undefined) updates.name = name;
@@ -60,7 +60,7 @@ router.patch("/contacts/:id", requireAuth, async (req, res) => {
 });
 
 router.delete("/contacts/:id", requireAuth, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   await db.delete(contactsTable).where(eq(contactsTable.id, id));
   await logActivity(req.user!.id, "delete_contact", `Deleted contact ID ${id}`);
   res.status(204).send();

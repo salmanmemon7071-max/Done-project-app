@@ -34,13 +34,13 @@ router.post("/phones", requireAuth, requireAdmin, async (req: AuthRequest, res) 
 });
 
 router.delete("/phones/:id", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   await db.delete(phonesTable).where(eq(phonesTable.id, id));
   res.status(204).send();
 });
 
 router.post("/phones/:id/assign", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const { agentId } = req.body;
   const [phone] = await db.update(phonesTable).set({ assignedAgentId: agentId }).where(eq(phonesTable.id, id)).returning();
   if (!phone) { res.status(404).json({ error: "Not found" }); return; }
@@ -49,7 +49,7 @@ router.post("/phones/:id/assign", requireAuth, requireAdmin, async (req: AuthReq
 });
 
 router.post("/phones/:id/unassign", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(req.params.id as string, 10);
   const [phone] = await db.update(phonesTable).set({ assignedAgentId: null }).where(eq(phonesTable.id, id)).returning();
   if (!phone) { res.status(404).json({ error: "Not found" }); return; }
   res.json({ message: "Unassigned" });
