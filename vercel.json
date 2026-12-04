@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "node lib/db/migrate.mjs && PORT=3000 BASE_PATH=/ VITE_DISABLE_SOCKET=true pnpm --filter @workspace/thevinreports run build && node artifacts/api-server/build-vercel.mjs",
+  "buildCommand": "node lib/db/migrate.mjs && node artifacts/api-server/seed-admin.mjs && PORT=3000 BASE_PATH=/ VITE_DISABLE_SOCKET=true pnpm --filter @workspace/thevinreports run build && node artifacts/api-server/build-vercel.mjs",
   "outputDirectory": "artifacts/thevinreports/dist/public",
   "functions": {
     "api/[...path].mjs": {
