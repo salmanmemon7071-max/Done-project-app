@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import cronRouter from "./cron.js";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
 import usersRouter from "./users.js";
@@ -19,6 +20,7 @@ import settingsRouter from "./settings.js";
 
 const router: IRouter = Router();
 
+router.use(cronRouter);
 router.use(healthRouter);
 router.use(authRouter);
 router.use(usersRouter);

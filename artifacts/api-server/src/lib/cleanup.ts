@@ -4,7 +4,7 @@ import { logger } from "./logger.js";
 
 // Chats inactive for longer than this are permanently removed (with their messages).
 // "Inactive" = time since the last message, falling back to when the chat was created.
-const MAX_AGE_HOURS = 72;
+const MAX_AGE_HOURS = 120; // 5 days
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000; // hourly
 
 export async function deleteOldConversations(): Promise<number> {
@@ -21,7 +21,7 @@ export async function deleteOldConversations(): Promise<number> {
     `);
     return (res.rows as unknown[]).length;
   });
-  if (deleted > 0) logger.info({ deleted }, "Auto-deleted chats older than 72h");
+  if (deleted > 0) logger.info({ deleted }, "Auto-deleted chats inactive for more than 5 days");
   return deleted;
 }
 
