@@ -85408,7 +85408,18 @@ app.use("/api", routes_default);
 var app_default = app;
 
 // artifacts/api-server/src/vercel.ts
+function firstHeader(value) {
+  return Array.isArray(value) ? value[0] : value;
+}
 function handler(req, res) {
+  const originalUrl = firstHeader(req.headers["x-vercel-original-url"]) ?? firstHeader(req.headers["x-original-url"]) ?? firstHeader(req.headers["x-forwarded-uri"]);
+  if (originalUrl?.startsWith("/")) {
+    req.url = originalUrl;
+  } else if (req.url && !req.url.startsWith("/api")) {
+    req.url = `/api${req.url.startsWith("/") ? "" : "/"}${req.url}`;
+  } else if (req.url?.startsWith("/api/index.mjs")) {
+    req.url = `/api${req.url.slice("/api/index.mjs".length)}`;
+  }
   return app_default(req, res);
 }
 export {

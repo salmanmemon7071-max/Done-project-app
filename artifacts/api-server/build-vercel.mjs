@@ -17,7 +17,7 @@ await esbuild({
   entryPoints: [
     {
       in: path.resolve(artifactDir, "src/vercel.ts"),
-      out: "[...path]",
+      out: "index",
     },
   ],
   platform: "node",

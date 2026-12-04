@@ -4,11 +4,15 @@
   "buildCommand": "node lib/db/migrate.mjs && node artifacts/api-server/seed-admin.mjs && PORT=3000 BASE_PATH=/ VITE_DISABLE_SOCKET=true pnpm --filter @workspace/thevinreports run build && node artifacts/api-server/build-vercel.mjs",
   "outputDirectory": "artifacts/thevinreports/dist/public",
   "functions": {
-    "api/[...path].mjs": {
+    "api/index.mjs": {
       "maxDuration": 30
     }
   },
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index.mjs"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
