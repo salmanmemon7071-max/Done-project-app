@@ -6,6 +6,16 @@ import { logger } from "./lib/logger.js";
 
 const app: Express = express();
 
+// Vercel terminates TLS before forwarding requests. Trust the first proxy so
+// req.protocol is "https" and generated webhook URLs are correct.
+app.set("trust proxy", 1);
+
+// Authenticated API responses must never be served from a stale browser cache.
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 app.use(
   pinoHttp({
     logger,
