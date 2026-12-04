@@ -9,15 +9,16 @@ different our-number+same customer → a NEW conversation.
 - Schema: `conversations.contact_phone` is NOT unique; unique index is on
   (contact_phone, from_number).
 - Inbound webhook: look up by contactPhone==from AND fromNumber==to; else create.
-- POST /conversations: resolve fromNumber first, then look up by the pair.
+- POST /conversations: resolve fromNumber first. To avoid duplicate empty chats, if the customer already has a conversation on any number assigned to this agent, reopen that conversation instead of inserting a new one. Each agent has an independent chat; one agent's conversation never blocks another agent.
 - Outbound send uses `conv.fromNumber` (per-pair conversation sends from right number).
 
 **Why:** User wanted messaging the same customer from a different owned number to
 open a separate chat (WhatsApp-per-line behavior).
 **How to apply:** Never reintroduce a "change the from-number of an existing
 conversation" feature — that old `/conversations/:id/from-number` endpoint + its
-send-box dropdown ("chat transfer") were deliberately removed. To use a different
-number, START a new chat (New Chat has a from-number selector).
+send-box dropdown ("chat transfer") were deliberately removed. Opening the same
+customer again must reuse that agent's existing conversation; only create a new
+row when the agent has no conversation with that customer yet.
 
 ## Ownership rule = the number's assigned agent (fromNumber-based)
 A conversation belongs to whoever its `fromNumber` is assigned to (`phones.assigned_agent_id`),

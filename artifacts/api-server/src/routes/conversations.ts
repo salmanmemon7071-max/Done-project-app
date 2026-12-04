@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTable } from "@workspace/db";
-import { eq, desc, asc, and, isNull, inArray, or, gt, ilike } from "drizzle-orm";
+import { eq, desc, asc, and, inArray, or, gt, ilike } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { agentOwnsNumber } from "../lib/authz.js";
 import { findOrCreateContactForOwner } from "../lib/contact-list.js";
@@ -175,17 +175,25 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
 
   const contact = await findOrCreateContactForOwner(contactPhone, contactOwnerId);
 
-  // A conversation is identified by the (fromNumber, contactPhone) pair.
-  // Same our-number + same customer → reuse; different our-number → new chat.
-  const existing = await db.select().from(conversationsTable)
-    .where(and(
-      eq(conversationsTable.contactPhone, contactPhone),
-      resolvedFromNumber
-        ? eq(conversationsTable.fromNumber, resolvedFromNumber)
-        : isNull(conversationsTable.fromNumber),
-    )).limit(1);
-  if (existing[0]) {
-    res.json(await formatConversation(existing[0], req.user!));
+  // Re-open the existing chat for this customer instead of creating another
+  // empty one. Agents may only reuse conversations on their own assigned
+  // numbers, so each agent keeps an independent chat with the customer.
+  const existingConditions = [eq(conversationsTable.contactPhone, contactPhone)];
+  if (!isAdmin) {
+    const myNumbers = (await db.select({ number: phonesTable.number }).from(phonesTable)
+      .where(eq(phonesTable.assignedAgentId, req.user!.id))).map(p => p.number);
+    if (myNumbers.length === 0) {
+      res.status(400).json({ error: "You do not have a phone number assigned. Contact an admin." });
+      return;
+    }
+    existingConditions.push(inArray(conversationsTable.fromNumber, myNumbers));
+  }
+  const existingChats = await db.select().from(conversationsTable)
+    .where(and(...existingConditions))
+    .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.createdAt));
+  if (existingChats.length > 0) {
+    const preferred = existingChats.find(c => c.fromNumber === resolvedFromNumber) ?? existingChats[0];
+    res.json(await formatConversation(preferred, req.user!));
     return;
   }
 
