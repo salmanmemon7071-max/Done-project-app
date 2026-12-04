@@ -59,16 +59,22 @@ export default function PhonesPage() {
         headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
       });
       const json = await res.json() as { synced?: number; total?: number; error?: string };
-      if (!res.ok) throw new Error(json.error);
+      if (!res.ok) throw new Error(json.error || "Could not sync from Telnyx");
       refresh();
       toast({
         title: "Sync complete!",
-        description: json.synced === 0
-          ? `All numbers already exist (${json.total} total)`
-          : `${json.synced} new number(s) imported from Telnyx`,
+        description: json.total === 0
+          ? "No phone numbers found in this Telnyx account"
+          : json.synced === 0
+            ? `All numbers already exist (${json.total} total)`
+            : `${json.synced} new number(s) imported from Telnyx`,
       });
-    } catch {
-      toast({ title: "Sync failed", description: "Could not sync from Telnyx", variant: "destructive" });
+    } catch (error) {
+      toast({
+        title: "Sync failed",
+        description: error instanceof Error ? error.message : "Could not sync from Telnyx",
+        variant: "destructive",
+      });
     } finally {
       setSyncing(false);
     }

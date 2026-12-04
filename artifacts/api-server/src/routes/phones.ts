@@ -150,7 +150,17 @@ router.post("/phones/sync-telnyx", requireAuth, requireSuperAdmin, async (req: A
     const response = await fetch("https://api.telnyx.com/v2/phone_numbers?page[size]=50", {
       headers: { "Authorization": `Bearer ${setting.value}` }
     });
-    const json = await response.json() as { data?: { phone_number: string; status: string }[] };
+    const json = await response.json() as {
+      data?: { phone_number: string; status: string }[];
+      errors?: { detail?: string; title?: string }[];
+    };
+    if (!response.ok) {
+      const detail = json.errors?.map(e => e.detail || e.title).filter(Boolean).join("; ");
+      res.status(400).json({
+        error: detail || `Telnyx API returned HTTP ${response.status}`,
+      });
+      return;
+    }
     const telnyxNumbers = json.data ?? [];
     let added = 0;
     for (const n of telnyxNumbers) {
