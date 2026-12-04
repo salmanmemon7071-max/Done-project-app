@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { transferRequestsTable, contactsTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, or } from "drizzle-orm";
 import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
 
@@ -16,13 +16,26 @@ async function formatTransfer(t: typeof transferRequestsTable.$inferSelect) {
   return { id: t.id, contactId: t.contactId, contactPhone, fromAgentId: t.fromAgentId, toAgentId: t.toAgentId, status: t.status, reason: t.reason, createdAt: t.createdAt.toISOString() };
 }
 
-router.get("/transfers", requireAuth, async (req, res) => {
-  const transfers = await db.select().from(transferRequestsTable).orderBy(desc(transferRequestsTable.createdAt));
+router.get("/transfers", requireAuth, async (req: AuthRequest, res) => {
+  const conditions = req.user!.role === "admin"
+    ? undefined
+    : or(
+        eq(transferRequestsTable.fromAgentId, req.user!.id),
+        eq(transferRequestsTable.toAgentId, req.user!.id),
+      );
+  const transfers = await db.select().from(transferRequestsTable)
+    .where(conditions)
+    .orderBy(desc(transferRequestsTable.createdAt));
   res.json(await Promise.all(transfers.map(formatTransfer)));
 });
 
 router.post("/transfers", requireAuth, async (req: AuthRequest, res) => {
   const { contactId, reason } = req.body;
+  const [contact] = await db.select().from(contactsTable)
+    .where(eq(contactsTable.id, contactId)).limit(1);
+  if (!contact || (req.user!.role !== "admin" && contact.ownerAgentId !== req.user!.id)) {
+    res.status(404).json({ error: "Contact not found" }); return;
+  }
   const [tr] = await db.insert(transferRequestsTable).values({
     contactId, fromAgentId: req.user!.id, reason, status: "pending",
   }).returning();

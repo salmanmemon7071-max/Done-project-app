@@ -4,22 +4,39 @@ import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTab
 import { eq, desc, asc, and, isNull, inArray, or, gt, ilike } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { agentOwnsNumber } from "../lib/authz.js";
+import { findOrCreateContactForOwner } from "../lib/contact-list.js";
 
 const router = Router();
 
-async function formatConversation(c: typeof conversationsTable.$inferSelect) {
-  let contactName = null;
-  if (c.contactId) {
-    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, c.contactId)).limit(1);
-    contactName = contact?.name ?? null;
+async function formatConversation(
+  c: typeof conversationsTable.$inferSelect,
+  user: { id: number; role: string },
+) {
+  // Agents see the name from their own contact list. Admins see the contact
+  // record attached to the conversation.
+  let contact: typeof contactsTable.$inferSelect | undefined;
+  if (user.role !== "admin") {
+    [contact] = await db.select().from(contactsTable)
+      .where(and(
+        eq(contactsTable.phone, c.contactPhone),
+        eq(contactsTable.ownerAgentId, user.id),
+      ))
+      .limit(1);
+  } else if (c.contactId) {
+    [contact] = await db.select().from(contactsTable)
+      .where(eq(contactsTable.id, c.contactId))
+      .limit(1);
   }
+
   let assignedAgent = null;
   if (c.assignedAgentId) {
     const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, c.assignedAgentId)).limit(1);
     if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
   }
   return {
-    id: c.id, contactPhone: c.contactPhone, contactName, contactId: c.contactId,
+    id: c.id, contactPhone: c.contactPhone,
+    contactName: contact?.name ?? null,
+    contactId: user.role === "admin" ? c.contactId : contact?.id ?? null,
     assignedAgentId: c.assignedAgentId, assignedAgent, phoneNumberId: c.phoneNumberId,
     fromNumber: c.fromNumber, lastMessage: c.lastMessage,
     lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
@@ -59,27 +76,39 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
     conditions.push(or(
       ilike(conversationsTable.contactPhone, s),
       ilike(conversationsTable.lastMessage, s),
+      ilike(contactsTable.name, s),
     ));
   }
+
+  // Agents see the name/id from their own contact list for this phone number.
+  // Admins see the contact record attached to the conversation.
+  const contactJoin = isAdmin
+    ? eq(contactsTable.id, conversationsTable.contactId)
+    : and(
+        eq(contactsTable.phone, conversationsTable.contactPhone),
+        eq(contactsTable.ownerAgentId, userId),
+      );
 
   // Unread (pending) conversations pinned to top: isRead=false sorts before true.
   // They drop back into chronological order once replied to or marked seen (isRead=true).
   const rows = await db.select({
     c: conversationsTable,
     contactName: contactsTable.name,
+    joinedContactId: contactsTable.id,
     agentId: usersTable.id,
     agentUsername: usersTable.username,
     agentName: usersTable.name,
     agentRole: usersTable.role,
   })
     .from(conversationsTable)
-    .leftJoin(contactsTable, eq(contactsTable.id, conversationsTable.contactId))
+    .leftJoin(contactsTable, contactJoin)
     .leftJoin(usersTable, eq(usersTable.id, conversationsTable.assignedAgentId))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
 
   res.json(rows.map(r => ({
-    id: r.c.id, contactPhone: r.c.contactPhone, contactName: r.contactName ?? null, contactId: r.c.contactId,
+    id: r.c.id, contactPhone: r.c.contactPhone, contactName: r.contactName ?? null,
+    contactId: isAdmin ? r.c.contactId : r.joinedContactId ?? null,
     assignedAgentId: r.c.assignedAgentId,
     assignedAgent: r.agentId
       ? { id: r.agentId, username: r.agentUsername, name: r.agentName, role: r.agentRole }
@@ -128,6 +157,24 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
     }
   }
 
+  // Resolve the contact record in the current user's list. Agents get their own;
+  // admins use the contact belonging to the agent assigned to the from-number.
+  let contactOwnerId: number | null;
+  if (req.user!.role === "admin") {
+    contactOwnerId = null;
+    if (resolvedFromNumber) {
+      const [phoneRow] = await db.select({ assignedAgentId: phonesTable.assignedAgentId })
+        .from(phonesTable)
+        .where(eq(phonesTable.number, resolvedFromNumber))
+        .limit(1);
+      contactOwnerId = phoneRow?.assignedAgentId ?? null;
+    }
+  } else {
+    contactOwnerId = req.user!.id;
+  }
+
+  const contact = await findOrCreateContactForOwner(contactPhone, contactOwnerId);
+
   // A conversation is identified by the (fromNumber, contactPhone) pair.
   // Same our-number + same customer → reuse; different our-number → new chat.
   const existing = await db.select().from(conversationsTable)
@@ -138,21 +185,15 @@ router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
         : isNull(conversationsTable.fromNumber),
     )).limit(1);
   if (existing[0]) {
-    res.json(await formatConversation(existing[0]));
+    res.json(await formatConversation(existing[0], req.user!));
     return;
-  }
-
-  // Find or create contact
-  let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, contactPhone)).limit(1))[0];
-  if (!contact) {
-    [contact] = await db.insert(contactsTable).values({ phone: contactPhone }).returning();
   }
 
   const [conv] = await db.insert(conversationsTable).values({
     contactPhone, contactId: contact.id, fromNumber: resolvedFromNumber,
     assignedAgentId: req.user!.id,
   }).returning();
-  res.json(await formatConversation(conv));
+  res.json(await formatConversation(conv, req.user!));
 });
 
 router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
@@ -162,7 +203,7 @@ router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
   if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
     res.status(403).json({ error: "You are not allowed to view this conversation." }); return;
   }
-  res.json(await formatConversation(conv));
+  res.json(await formatConversation(conv, req.user!));
 });
 
 router.delete("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {

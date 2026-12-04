@@ -2,17 +2,20 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { messagesTable, conversationsTable, phonesTable, usersTable, contactsTable, walletsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import { requireAuth } from "../middlewares/auth.js";
+import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 
 const router = Router();
 
-router.get("/dashboard/stats", requireAuth, async (req, res) => {
+router.get("/dashboard/stats", requireAuth, async (req: AuthRequest, res) => {
   const totalSmsSent = await db.select({ count: sql<number>`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "outbound"));
   const totalSmsReceived = await db.select({ count: sql<number>`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "inbound"));
   const activeConversations = await db.select({ count: sql<number>`count(*)` }).from(conversationsTable);
   const assignedNumbers = await db.select({ count: sql<number>`count(*)` }).from(phonesTable).where(sql`assigned_agent_id IS NOT NULL`);
   const totalAgents = await db.select({ count: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.role, "agent"));
-  const totalContacts = await db.select({ count: sql<number>`count(*)` }).from(contactsTable);
+  const totalContacts = req.user!.role === "admin"
+    ? await db.select({ count: sql<number>`count(*)` }).from(contactsTable)
+    : await db.select({ count: sql<number>`count(*)` }).from(contactsTable)
+        .where(eq(contactsTable.ownerAgentId, req.user!.id));
   const unreadConversations = await db.select({ count: sql<number>`count(*)` }).from(conversationsTable).where(eq(conversationsTable.isRead, false));
 
   res.json({

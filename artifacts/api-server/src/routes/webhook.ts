@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import {
-  messagesTable, conversationsTable, contactsTable, blockedNumbersTable,
-  walletsTable, walletTransactionsTable
+  messagesTable, conversationsTable, blockedNumbersTable,
+  walletsTable, walletTransactionsTable, phonesTable
 } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost, mmsCost, isMmsPayload } from "../lib/billing.js";
 import { getBillingMode } from "../lib/billing-mode.js";
+import { findOrCreateContactForOwner } from "../lib/contact-list.js";
 
 const router = Router();
 
@@ -46,11 +47,15 @@ router.post("/webhook/telnyx", async (req, res) => {
       const [blocked] = await db.select().from(blockedNumbersTable).where(eq(blockedNumbersTable.phone, from)).limit(1);
       if (blocked) { res.json({ received: true }); return; }
 
-      // Find or create contact
-      let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, from)).limit(1))[0];
-      if (!contact) {
-        [contact] = await db.insert(contactsTable).values({ phone: from }).returning();
-      }
+      // Resolve the contact inside the list of the agent who owns the receiving
+      // number. Each agent has an independent contact record/name for the same
+      // customer phone number.
+      const [receivingPhone] = await db.select({ assignedAgentId: phonesTable.assignedAgentId })
+        .from(phonesTable)
+        .where(eq(phonesTable.number, to))
+        .limit(1);
+      const contactOwnerId = receivingPhone?.assignedAgentId ?? null;
+      const contact = await findOrCreateContactForOwner(from, contactOwnerId);
 
       // Find or create conversation, keyed by the (our-number, customer) pair:
       // an inbound message to a specific one of our numbers belongs to that
@@ -88,7 +93,7 @@ router.post("/webhook/telnyx", async (req, res) => {
 
       // Charge the owning agent for the received message.
       // MMS (picture/media) is a flat rate; SMS is per part (same rate as outbound).
-      const agentId = conv.assignedAgentId ?? contact.ownerAgentId ?? null;
+      const agentId = conv.assignedAgentId ?? contactOwnerId ?? contact.ownerAgentId ?? null;
       if (agentId) {
         const [wallet] = await db.select().from(walletsTable)
           .where(eq(walletsTable.userId, agentId)).limit(1);

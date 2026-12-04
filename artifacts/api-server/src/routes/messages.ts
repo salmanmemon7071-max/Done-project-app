@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import {
-  messagesTable, conversationsTable, contactsTable,
+  messagesTable, conversationsTable,
   settingsTable, walletsTable, walletTransactionsTable, ownershipTable, phonesTable
 } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
@@ -11,6 +11,7 @@ import { agentOwnsNumber } from "../lib/authz.js";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost } from "../lib/billing.js";
 import { getBillingMode } from "../lib/billing-mode.js";
+import { findOrCreateContactForOwner } from "../lib/contact-list.js";
 
 const router = Router();
 
@@ -128,13 +129,10 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     await db.update(conversationsTable).set({ assignedAgentId: req.user!.id })
       .where(eq(conversationsTable.id, conversationId));
   }
-  if (conv.contactPhone) {
-    const [contact] = await db.select().from(contactsTable)
-      .where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
-    if (contact && !contact.ownerAgentId && req.user!.role === "agent" && msgStatus === "sent") {
-      await db.update(contactsTable).set({ ownerAgentId: req.user!.id })
-        .where(eq(contactsTable.id, contact.id));
-    }
+  // Keep contact lists agent-specific. A successful reply ensures the customer
+  // exists in this agent's own list and never claims another agent's record.
+  if (conv.contactPhone && req.user!.role === "agent" && msgStatus === "sent") {
+    await findOrCreateContactForOwner(conv.contactPhone, req.user!.id);
   }
 
   // Deduct from wallet — only for a successfully sent SMS

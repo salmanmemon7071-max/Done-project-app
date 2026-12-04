@@ -41,6 +41,10 @@ export default function ContactsPage() {
   const deleteContact = useDeleteContact();
   const createConversation = useCreateConversation();
 
+  function errorMessage(error: unknown) {
+    return error instanceof Error ? error.message : "Something went wrong";
+  }
+
   function openCreate() {
     setEditId(null);
     setName(""); setPhone(""); setEmail("");
@@ -60,19 +64,31 @@ export default function ContactsPage() {
     if (editId !== null) {
       updateContact.mutate(
         { id: editId, data: { name, phone, email } },
-        { onSuccess: () => { setShowDialog(false); queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }); } },
+        {
+          onSuccess: () => { setShowDialog(false); queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }); },
+          onError: (error) => toast({ title: "Could not save contact", description: errorMessage(error), variant: "destructive" }),
+        },
       );
     } else {
       createContact.mutate(
         { data: { name, phone, email } },
-        { onSuccess: () => { setShowDialog(false); queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }); } },
+        {
+          onSuccess: () => { setShowDialog(false); queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }); },
+          onError: (error) => toast({ title: "Could not save contact", description: errorMessage(error), variant: "destructive" }),
+        },
       );
     }
   }
 
   function handleDelete(id: number) {
     if (!confirm("Delete this contact?")) return;
-    deleteContact.mutate({ id }, { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }) });
+    deleteContact.mutate(
+      { id },
+      {
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() }),
+        onError: (error) => toast({ title: "Could not delete contact", description: errorMessage(error), variant: "destructive" }),
+      },
+    );
   }
 
   function handleChat(contactPhone: string) {
@@ -83,6 +99,7 @@ export default function ContactsPage() {
           queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
           setLocation("/conversations");
         },
+        onError: (error) => toast({ title: "Could not open conversation", description: errorMessage(error), variant: "destructive" }),
       },
     );
   }

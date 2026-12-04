@@ -3,9 +3,9 @@ name: Chat retention & cleanup job
 description: How/why old conversations are auto-deleted and the rule for keeping /conversations fast.
 ---
 
-## 72h auto-delete
-- A background job deletes conversations (and their messages) inactive for >72h, running on server startup + hourly `setInterval`. Lives in api-server lib, wired from `index.ts` server.listen callback.
-- Staleness = `coalesce(last_message_at, created_at) < now() - interval '72 hours'` — i.e. **last activity**, NOT creation time.
+## 5-day auto-delete (120h)
+- A background job deletes conversations (and their messages) inactive for >120h, running on server startup + hourly `setInterval` in the long-running server. On Vercel, a daily cron calls `GET /api/cron/cleanup` (authorized with `Authorization: Bearer CRON_SECRET`), because serverless has no persistent interval.
+- Staleness = `coalesce(last_message_at, created_at) < now() - interval '120 hours'` — i.e. **last activity**, NOT creation time. A daily Hobby cron means actual deletion can happen about 5–6 days after last activity.
 - **Why:** intent was to reduce clutter/hang from old chats without deleting still-active conversations. Basing on creation would nuke long-running active chats; last-activity only removes truly dormant ones.
 - Deletes `messages` first, then `conversations`, in one transaction. There is no FK cascade between them — if you rely on cascade later, add the FK explicitly.
 
