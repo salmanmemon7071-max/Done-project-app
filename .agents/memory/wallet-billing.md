@@ -47,9 +47,9 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Recharge caps at 500 (Math.min), which still works from a negative starting balance.
 
 # Agent ledger visibility (must be server-side)
-- Agents can see their own wallet credits AND deductions (manual deduction, SMS/VOIP usage, transfers) so every balance change is visible. Notes/balances/admin metadata stay private.
+- Agents can see wallet credits, transfers, and manual deductions. Automatic SMS usage charges are hidden from agent wallet history. Notes/balances/admin metadata stay private.
 - **Why:** hiding it only in the frontend still leaks the full ledger via the network response/devtools.
-- **How to apply:** enforce in `GET /wallets/:userId/transactions` — if role === "agent", return their own rows with minimal fields only (id, type, amount, createdAt), including debits. Tenant admins are scoped to their own and their agents' wallets; super admin sees all.
+- **How to apply:** enforce in `GET /wallets/:userId/transactions` — if role === "agent", return their own rows with minimal fields only (id, type, amount, createdAt), filtering out type `sms_usage`. Tenant admins are scoped to their own and their agents' wallets; super admin sees all.
 
 # Ownership no longer blocks sending (July 2026 owner decision)
 - Any agent may SMS any customer from their OWN assigned number — the 403 "assigned to another agent" block was removed by owner request (no chat-transfer needed).

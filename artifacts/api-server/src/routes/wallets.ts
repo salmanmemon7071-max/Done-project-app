@@ -56,14 +56,17 @@ router.get("/wallets/:userId/transactions", requireAuth, async (req: AuthRequest
     .where(eq(walletTransactionsTable.walletId, wallet.id))
     .orderBy(desc(walletTransactionsTable.createdAt));
 
-  // Agents may see their own credits and deductions (manual deductions,
-  // SMS/VOIP usage, transfers). Keep notes/balances/admin metadata private.
+  // Agents see their own credits, transfers and manual deductions.
+  // Automatic SMS usage charges stay hidden from their wallet history.
+  // Notes, running balances and admin metadata remain private.
   if (req.user!.role === "agent") {
     res.json(
-      txns.map(t => ({
-        id: t.id, type: t.type, amount: parseFloat(t.amount),
-        createdAt: t.createdAt.toISOString(),
-      }))
+      txns
+        .filter(t => t.type !== "sms_usage")
+        .map(t => ({
+          id: t.id, type: t.type, amount: parseFloat(t.amount),
+          createdAt: t.createdAt.toISOString(),
+        }))
     );
     return;
   }
