@@ -44,7 +44,8 @@ export default function WalletActionDialog({
   const transfer = useTransferWallet();
 
   const self = user?.id === targetId;
-  const canMint = self && isSuperAdmin(user?.role);
+  const superAdmin = isSuperAdmin(user?.role);
+  const canMint = self && superAdmin;
   const pending = recharge.isPending || deduct.isPending || transfer.isPending;
 
   function refresh() {
@@ -107,7 +108,9 @@ export default function WalletActionDialog({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{canMint ? "My Wallet" : `Fund ${targetName}`}</DialogTitle>
+        <DialogTitle>
+          {canMint ? "My Wallet" : superAdmin ? `Manage ${targetName}` : `Fund ${targetName}`}
+        </DialogTitle>
       </DialogHeader>
       <div className="space-y-4 py-2">
         <div className="text-center p-4 rounded-xl bg-primary/10">
@@ -120,6 +123,7 @@ export default function WalletActionDialog({
         {!canMint && !self && (
           <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
             Transfer from your wallet. Available: <span className="font-semibold text-foreground">${myWallet?.balance?.toFixed(2) ?? "0.00"}</span>
+            {superAdmin && <span className="block mt-1">Super Admin can also deduct funds directly from this wallet.</span>}
           </div>
         )}
         {self && !canMint && (
@@ -143,9 +147,16 @@ export default function WalletActionDialog({
             <Button variant="destructive" className="flex-1" onClick={() => handleMint("deduct")} disabled={pending}>- Deduct</Button>
           </div>
         ) : !self ? (
-          <Button className="w-full" onClick={handleTransfer} disabled={pending}>
-            {pending ? "Processing..." : "Transfer from My Wallet"}
-          </Button>
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={handleTransfer} disabled={pending}>
+              {pending ? "Processing..." : "Transfer from My Wallet"}
+            </Button>
+            {superAdmin && (
+              <Button variant="destructive" className="flex-1" onClick={() => handleMint("deduct")} disabled={pending}>
+                - Deduct
+              </Button>
+            )}
+          </div>
         ) : null}
       </div>
       <DialogFooter><Button variant="ghost" onClick={onClose}>Close</Button></DialogFooter>

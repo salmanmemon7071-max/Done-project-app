@@ -24,8 +24,7 @@ function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp:
   const low = balance <= 2;
   const zero = balance <= 0;
 
-  const credits = transactions?.filter(t => t.type === "recharge" || t.type === "transfer_in") ?? [];
-  const history = manager ? transactions ?? [] : credits;
+  const history = transactions ?? [];
 
   return (
     <div className="space-y-6">
@@ -46,7 +45,7 @@ function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp:
 
       <div>
         <h2 className="text-sm font-semibold mb-3">
-          {manager ? "Recent Transactions" : "Funds Added"}
+          {manager ? "Recent Transactions" : "Wallet History"}
         </h2>
         {isLoading ? (
           <div className="space-y-2">{Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>

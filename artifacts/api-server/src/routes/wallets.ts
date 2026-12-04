@@ -56,15 +56,14 @@ router.get("/wallets/:userId/transactions", requireAuth, async (req: AuthRequest
     .where(eq(walletTransactionsTable.walletId, wallet.id))
     .orderBy(desc(walletTransactionsTable.createdAt));
 
-  // Agents only see credits they received, never usage/balances of others.
+  // Agents may see their own credits and deductions (manual deductions,
+  // SMS/VOIP usage, transfers). Keep notes/balances/admin metadata private.
   if (req.user!.role === "agent") {
     res.json(
-      txns
-        .filter(t => t.type === "recharge" || t.type === "transfer_in")
-        .map(t => ({
-          id: t.id, type: t.type, amount: parseFloat(t.amount),
-          createdAt: t.createdAt.toISOString(),
-        }))
+      txns.map(t => ({
+        id: t.id, type: t.type, amount: parseFloat(t.amount),
+        createdAt: t.createdAt.toISOString(),
+      }))
     );
     return;
   }
