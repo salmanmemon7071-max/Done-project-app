@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Users, Phone, Wallet, ArrowUp, ArrowDown, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isManager } from "@/lib/roles";
 
 function StatCard({ title, value, icon: Icon, sub }: {
   title: string;
@@ -35,7 +36,7 @@ export default function DashboardPage() {
   const { data: agentStats, isLoading: agentLoading } = useGetAgentStats();
   const userId = user?.id ?? 0;
   const { data: wallet } = useGetWallet(userId, {
-    query: { enabled: !!user && user.role === "agent", queryKey: getGetWalletQueryKey(userId) },
+    query: { enabled: !!user, queryKey: getGetWalletQueryKey(userId) },
   });
 
   const walletBalance = wallet?.balance ?? 0;
@@ -74,13 +75,13 @@ export default function DashboardPage() {
             <StatCard title="Agents" value={stats.totalAgents ?? 0} icon={Users} />
             <StatCard title="Contacts" value={stats.totalContacts ?? 0} icon={Users} />
             <StatCard title="Assigned Numbers" value={stats.assignedNumbers ?? 0} icon={Phone} />
-            {user?.role === "agent" && (
+            {(user?.role === "agent" || isManager(user?.role)) && (
               <StatCard title="My Wallet" value={`$${walletBalance.toFixed(2)}`} icon={Wallet} />
             )}
           </div>
         ) : null}
 
-        {user?.role === "admin" && (
+        {isManager(user?.role) && (
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-2">

@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Check, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { isManager } from "@/lib/roles";
 
 const STATUS_BADGE: Record<string, { variant: "default" | "secondary" | "destructive" | "outline"; label: string }> = {
   pending: { variant: "outline", label: "Pending" },
@@ -86,7 +87,7 @@ export default function TransfersPage() {
                       {formatDistanceToNow(new Date(t.createdAt), { addSuffix: true })}
                     </p>
                   </div>
-                  {user?.role === "admin" && t.status === "pending" && (
+                  {isManager(user?.role) && t.status === "pending" && (
                     <div className="flex items-center gap-1">
                       <Button size="icon" variant="ghost" className="h-7 w-7 text-green-500" onClick={() => handleApprove(t.id)}>
                         <Check className="w-3.5 h-3.5" />

@@ -17,12 +17,21 @@ import LogsPage from "@/pages/logs";
 import SettingsPage from "@/pages/settings";
 import BlockedPage from "@/pages/blocked";
 import TransfersPage from "@/pages/transfers";
+import { isManager, isSuperAdmin } from "@/lib/roles";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30000 } },
 });
 
-function ProtectedRoute({ component: Component, adminOnly }: { component: React.ComponentType; adminOnly?: boolean }) {
+function ProtectedRoute({
+  component: Component,
+  managerOnly,
+  superAdminOnly,
+}: {
+  component: React.ComponentType;
+  managerOnly?: boolean;
+  superAdminOnly?: boolean;
+}) {
   const { user, isLoading } = useAuth();
   if (isLoading) return (
     <div className="flex h-screen items-center justify-center bg-background">
@@ -30,10 +39,12 @@ function ProtectedRoute({ component: Component, adminOnly }: { component: React.
     </div>
   );
   if (!user) return <Redirect to="/login" />;
-  if (adminOnly && user.role !== "admin") return (
+  const denied = (superAdminOnly && !isSuperAdmin(user.role))
+    || (managerOnly && !isManager(user.role));
+  if (denied) return (
     <Layout>
       <div className="flex items-center justify-center h-full text-muted-foreground">
-        <p>Access denied. Admin privileges required.</p>
+        <p>Access denied. You do not have permission to view this page.</p>
       </div>
     </Layout>
   );
@@ -58,12 +69,12 @@ function Router() {
       <Route path="/dashboard" component={() => <ProtectedRoute component={DashboardPage} />} />
       <Route path="/conversations" component={() => <ProtectedRoute component={ConversationsPage} />} />
       <Route path="/contacts" component={() => <ProtectedRoute component={ContactsPage} />} />
-      <Route path="/phones" component={() => <ProtectedRoute component={PhonesPage} adminOnly />} />
-      <Route path="/users" component={() => <ProtectedRoute component={UsersPage} adminOnly />} />
+      <Route path="/phones" component={() => <ProtectedRoute component={PhonesPage} managerOnly />} />
+      <Route path="/users" component={() => <ProtectedRoute component={UsersPage} managerOnly />} />
       <Route path="/wallets" component={() => <ProtectedRoute component={WalletsPage} />} />
-      <Route path="/logs" component={() => <ProtectedRoute component={LogsPage} adminOnly />} />
+      <Route path="/logs" component={() => <ProtectedRoute component={LogsPage} managerOnly />} />
       <Route path="/settings" component={() => <ProtectedRoute component={SettingsPage} />} />
-      <Route path="/blocked" component={() => <ProtectedRoute component={BlockedPage} adminOnly />} />
+      <Route path="/blocked" component={() => <ProtectedRoute component={BlockedPage} superAdminOnly />} />
       <Route path="/transfers" component={() => <ProtectedRoute component={TransfersPage} />} />
       <Route path="/" component={() => <Redirect to="/conversations" />} />
       <Route component={NotFound} />

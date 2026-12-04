@@ -3,16 +3,16 @@ import { db } from "@workspace/db";
 import { contactsTable, notesTable, usersTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+import { canAccessContactRecord } from "../lib/access.js";
 
 const router = Router();
 
 async function canAccessContact(contactId: number, req: AuthRequest) {
-  const [contact] = await db.select({ id: contactsTable.id, ownerAgentId: contactsTable.ownerAgentId })
-    .from(contactsTable)
+  const [contact] = await db.select().from(contactsTable)
     .where(eq(contactsTable.id, contactId))
     .limit(1);
   if (!contact) return false;
-  return req.user!.role === "admin" || contact.ownerAgentId === req.user!.id;
+  return canAccessContactRecord(req.user!, contact);
 }
 
 router.get("/contacts/:contactId/notes", requireAuth, async (req: AuthRequest, res) => {

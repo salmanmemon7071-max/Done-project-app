@@ -1,0 +1,1 @@
+DROP INDEX "conversations_agent_contact_idx";

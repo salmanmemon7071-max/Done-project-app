@@ -1,81 +1,63 @@
 ---
-name: Conversation identity = (fromNumber, contactPhone) pair
-description: How a conversation is keyed and why the from-number switch was removed
+name: Conversation identity & ownership
+description: Conversations are per assigned user + customer; sender numbers no longer define ownership.
 ---
-A conversation is identified by the PAIR (our fromNumber + customer contactPhone),
-NOT by contactPhone alone. Same our-number+customer → same conversation;
-different our-number+same customer → a NEW conversation.
 
-- Schema: `conversations.contact_phone` is NOT unique; unique index is on
-  (contact_phone, from_number).
-- Inbound webhook: look up by contactPhone==from AND fromNumber==to; else create.
-- POST /conversations: resolve fromNumber first. To avoid duplicate empty chats, if the customer already has a conversation on any number assigned to this agent, reopen that conversation instead of inserting a new one. Each agent has an independent chat; one agent's conversation never blocks another agent.
-- Outbound send uses `conv.fromNumber` (per-pair conversation sends from right number).
+# Conversation identity = (assigned user, customer)
+- A conversation is owned by `conversations.assigned_agent_id` (which may be an
+  agent, a tenant admin, or a super admin) plus `contact_phone`. The same user
+  messaging the same customer reopens ONE conversation even when switching
+  between assigned sender numbers. Different agents get separate conversations
+  and are never blocked by another agent's chat.
+- Schema: partial unique indexes enforce one conversation per assigned
+  user/customer (`conversations_agent_contact_unique`) and one per
+  customer/sender for unassigned rows (`conversations_unassigned_contact_from_unique`).
+  The old `(contact_phone, from_number)` unique index was removed.
+- `POST /conversations`: resolve the intended assignee first (the agent assigned
+  to the sender number, the tenant admin for an admin-owned unassigned number,
+  or the super admin), then reopen that assignee's existing customer chat.
+  Concurrent creates are handled by catching `23505` and re-reading the winner.
+- Inbound webhook: resolve the receiving number's assigned agent, falling back
+  to its owner admin, and look up/create the conversation for that owner. It
+  must not append to a previous tenant's chat after a number is reallocated.
+- Outbound send uses `conv.fromNumber`; it never changes the sender number of
+  an existing conversation.
 
-**Why:** User wanted messaging the same customer from a different owned number to
-open a separate chat (WhatsApp-per-line behavior).
-**How to apply:** Never reintroduce a "change the from-number of an existing
-conversation" feature — that old `/conversations/:id/from-number` endpoint + its
-send-box dropdown ("chat transfer") were deliberately removed. Opening the same
-customer again must reuse that agent's existing conversation; only create a new
-row when the agent has no conversation with that customer yet.
+**Why:** the owner wants no empty/duplicate chats and no cross-agent blocking,
+while each agent keeps an independent customer conversation across their
+assigned numbers.
 
-## Ownership rule = the number's assigned agent (fromNumber-based)
-A conversation belongs to whoever its `fromNumber` is assigned to (`phones.assigned_agent_id`),
-NOT to `conversations.assigned_agent_id` — inbound (webhook) conversations are created with
-that column NULL, so ownership must never rely on it. Rule: an agent may only see/use numbers
-assigned to them — NOT unassigned/shared, NOT other agents'. Admins see/use everything.
-Helper: `agentOwnsNumber(agentId, fromNumber)` in `api-server/src/lib/authz.ts`.
+# Tenant ownership
+- Super Admin sees everything. Tenant Admin sees conversations assigned to
+  themselves or their own agents. Agents see only conversations assigned to
+  them. Scope by `assigned_agent_id`, NOT by the current owner of a sender
+  number, so history does not move when a number is reassigned.
+- Legacy rows are backfilled from `phones.assigned_agent_id`, then
+  `phones.owner_admin_id`, then `contacts.owner_agent_id`.
+- Any REST/socket endpoint taking a conversation id must call
+  `canAccessConversation` before read/join/send/emit. The old
+  `agentOwnsNumber` helper is no longer the authorization rule.
 
-**Why:** an earlier "own OR unassigned" rule leaked shared numbers, and ID-based reads had no
-ownership gate (IDOR) exposing other agents' numbers/messages.
-**How to apply:** any endpoint OR socket event that takes a conversation/message id must gate
-non-admins with admin-or-`agentOwnsNumber(user.id, conv.fromNumber)` before read/join/emit.
-This applies to REST AND the realtime layer: Socket.IO handshake must verify a JWT (never trust
-a client-sent userId), `join_conversation` must ownership-check before joining the room, and
-`conversation_updated` must be scoped to the owner user-room + admins (never a global io.emit).
+# Deleting a conversation = manager-only + manual message delete in a txn
+`DELETE /conversations/:id` is admin/super-admin only (agents 403), scoped to
+the caller's tenant. `messages.conversationId` has no FK cascade, so delete
+messages first, then the conversation, inside one `db.transaction`.
 
-## Deleting a conversation = admin-only + manual message delete in a txn
-DELETE /conversations/:id is admin-only (agents → 403). `messages.conversationId` has NO FK
-cascade, so you must delete the message rows first, then the conversation, INSIDE a single
-`db.transaction` (else a crash/race can orphan messages). Notes are contact-scoped (shared
-across a contact's conversations) — do NOT delete notes on conversation delete.
-**Why:** user wanted admins to remove conversations; the no-cascade schema means non-atomic
-deletes leave orphaned rows.
-**How to apply:** frontend Delete button is gated on `isAdmin`; on success clear selectedId +
-invalidate the conversations list query. Server enforces the real authz (never trust UI gate).
+# Realtime scoping
+- Socket handshake verifies JWT + tokenVersion + active status.
+- `join_conversation` uses `canAccessConversation`.
+- `conversation_updated` is emitted once to the union of `super_admins` and the
+  assigned agent/tenant-admin user rooms — never to a global `admins` room
+  (which would leak events across tenants) and never as two separate emits
+  (which double-delivers to users in both rooms). Keep the `messageId` dedupe
+  on the client for the inbound beep.
 
-## Realtime: emit conversation_updated to a UNION of rooms, not two separate emits
-Scoping conversation_updated to owner + admins must be ONE chained emit
-(`io.to(user:owner).to("admins").emit(...)`), NOT two separate `.emit` calls. Two
-separate emits deliver TWICE to a socket that is in both rooms (an admin who also owns
-the number) → double query-invalidate and double notification beep.
-**Why:** the received-SMS beep double-fired for admin-owners because of two separate emits.
-**How to apply:** any owner+admins broadcast uses the union form. For side effects that must
-fire once-per-message (e.g. the inbound beep), also carry a stable `messageId` in the payload
-and dedupe on it client-side (dedupe by id, NEVER by a time window — a time debounce silently
-drops distinct messages that arrive close together).
+# Unread/pending conversations pinned to top
+The conversation list orders by `asc(isRead), desc(lastMessageAt)`. A chat
+leaves the pinned state only on mark-seen or a SUCCESSFUL outbound reply;
+failed sends must not clear `isRead`/`unreadCount`.
 
-## Unread/pending conversations pinned to top of the list
-The conversation list orders by `asc(isRead), desc(lastMessageAt)` — unread (isRead=false)
-float above read, newest-first within each group. A conversation leaves the pinned state ONLY
-when it is genuinely handled: mark-seen (`POST /conversations/:id/read`) OR a SUCCESSFUL
-outbound reply. A FAILED Telnyx send must NOT clear isRead/unreadCount (still unanswered) —
-gate the clear on `msgStatus === "sent"`. Inbound webhook sets isRead=false + unreadCount++.
-**Why:** user wanted pending chats to stay on top until replied-to or seen; clearing on a
-failed send would silently demote an unanswered chat.
-**How to apply:** keep isRead and unreadCount moving together (both set on inbound, both cleared
-on seen/successful-reply) so ordering stays consistent.
-
-## Inbound MMS (picture) handling
-Inbound MMS is detected via `isMmsPayload` (payload.type==="MMS" OR non-empty payload.media[]),
-charged a FLAT `MMS_RATE` ($0.10) — NOT per-part — when an owning agent wallet exists. The
-picture URL is stored in `messages.media_url` (nullable) by picking the FIRST media entry that
-actually has a `url` (some entries lack one). Frontend renders it as an `<img>` (referrerPolicy
-no-referrer) and suppresses the "[Picture]" placeholder text when an image is shown.
-**Why:** pictures previously showed only "[Picture]" text because the webhook discarded media URLs.
-**How to apply — CAVEAT:** the stored URL is Telnyx-hosted and TEMPORARY (expires ~30 days). For
-permanent history, ingest media into object storage and store an internal URL instead. Any new
-message-shape field (like media_url) must be added in lockstep across: db schema + drizzle push,
-webhook insert + socket emit, GET /messages formatter, openapi Message schema + orval codegen,
-and the frontend MsgType/MessageBubble.
+# Inbound MMS (picture) handling
+MMS is detected via `isMmsPayload`, charged a flat MMS rate, and stores the
+first media URL in `messages.media_url`. Telnyx media URLs are temporary; for
+permanent history ingest them into object storage.

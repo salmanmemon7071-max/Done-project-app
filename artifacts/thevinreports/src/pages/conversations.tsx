@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Search, Send, MessageSquare, AlertTriangle, StickyNote, Trash2, Plus, Phone, ArrowLeft, Pencil, Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isManager } from "@/lib/roles";
 import { formatDistanceToNow } from "date-fns";
 
 let beepCtx: AudioContext | null = null;
@@ -196,11 +197,12 @@ export default function ConversationsPage() {
   const updateContact = useUpdateContact();
   const { data: phones } = useListPhones();
 
-  const isAdmin = user?.role === "admin";
+  const manager = isManager(user?.role);
 
-  // Phones this user can send from: admin sees all, agent sees ONLY their own assigned numbers
+  // Managers can send from their tenant's numbers. Agents only see numbers
+  // explicitly assigned to them by their admin.
   const availablePhones = (phones as { id: number; number: string; assignedAgentId: number | null }[] | undefined)?.filter(
-    p => user?.role === "admin" || p.assignedAgentId === user?.id
+    p => manager || p.assignedAgentId === user?.id
   ) ?? [];
 
   // Ownership no longer blocks sending — any agent may message any customer
@@ -572,7 +574,7 @@ export default function ConversationsPage() {
                 <StickyNote className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Notes</span>
               </Button>
-              {isAdmin && (
+              {manager && (
                 <Button
                   size="sm"
                   variant="outline"

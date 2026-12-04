@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, settingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth.js";
+import { requireAuth, requireSuperAdmin, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
 import { BILLING_MODE_KEY } from "../lib/billing-mode.js";
 import {
@@ -28,14 +28,14 @@ function normalizeMode(v: unknown): "high" | "low" | "cost" | null {
   return null;
 }
 
-router.get("/settings/billing-mode", requireAuth, requireAdmin, async (_req, res) => {
+router.get("/settings/billing-mode", requireAuth, requireSuperAdmin, async (_req, res) => {
   const [s] = await db.select().from(settingsTable)
     .where(eq(settingsTable.key, BILLING_MODE_KEY)).limit(1);
   const mode = normalizeMode(s?.value) ?? "high";
   res.json({ mode, ...rates() });
 });
 
-router.post("/settings/billing-mode", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+router.post("/settings/billing-mode", requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
   const mode = normalizeMode(req.body?.mode);
   if (!mode) { res.status(400).json({ error: "mode must be 'high', 'low' or 'cost'" }); return; }
   const existing = await db.select().from(settingsTable)

@@ -7,5 +7,6 @@
  */
 
 export interface PhoneAssignInput {
-  agentId: number;
+  /** @nullable */
+  agentId?: number | null;
 }

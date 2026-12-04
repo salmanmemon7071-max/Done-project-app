@@ -7,11 +7,11 @@ import {
 import { eq, desc } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
-import { agentOwnsNumber } from "../lib/authz.js";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost } from "../lib/billing.js";
 import { getBillingMode } from "../lib/billing-mode.js";
 import { findOrCreateContactForOwner } from "../lib/contact-list.js";
+import { canAccessConversation, isSuperAdmin, isTenantAdmin } from "../lib/access.js";
 
 const router = Router();
 
@@ -20,7 +20,7 @@ router.get("/conversations/:conversationId/messages", requireAuth, async (req: A
   const [conv] = await db.select().from(conversationsTable)
     .where(eq(conversationsTable.id, conversationId)).limit(1);
   if (!conv) { res.status(404).json({ error: "Conversation not found" }); return; }
-  if (req.user!.role !== "admin" && !(await agentOwnsNumber(req.user!.id, conv.fromNumber))) {
+  if (!(await canAccessConversation(req.user!, conv))) {
     res.status(403).json({ error: "You are not allowed to view this conversation." }); return;
   }
   const msgs = await db.select().from(messagesTable)
@@ -46,14 +46,22 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
 
   // NOTE: contact ownership is intentionally NOT a send-blocker — any agent may
   // message any customer from their own number (owner requirement, July 2026).
-  // Ownership is kept only as a default for inbound billing attribution.
+  // Conversation ownership still applies, so a reallocated number cannot be
+  // used to enter another user's existing chat.
+  if (!(await canAccessConversation(req.user!, conv))) {
+    res.status(403).json({ error: "You are not allowed to send in this conversation." });
+    return;
+  }
 
-  // Defense-in-depth: a non-admin agent may only send from their OWN assigned
-  // number — never an unassigned/shared number or another agent's number.
-  if (req.user!.role !== "admin" && conv.fromNumber) {
+  // Defense-in-depth: a non-super user may only send from a number inside
+  // their own tenant (agents: assigned to them; admins: owned by them).
+  if (!isSuperAdmin(req.user!) && conv.fromNumber) {
     const [phone] = await db.select().from(phonesTable)
       .where(eq(phonesTable.number, conv.fromNumber)).limit(1);
-    if (phone && phone.assignedAgentId !== req.user!.id) {
+    const allowed = req.user!.role === "agent"
+      ? phone?.assignedAgentId === req.user!.id
+      : isTenantAdmin(req.user!) && phone?.ownerAdminId === req.user!.id;
+    if (!allowed) {
       res.status(403).json({ error: "You are not allowed to send from this number." });
       return;
     }

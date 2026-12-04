@@ -1,10 +1,11 @@
-import { pgTable, serial, text, timestamp, boolean, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, boolean, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-// A conversation is identified by the pair (fromNumber, contactPhone):
-// the SAME our-number + same customer maps to one conversation, while a
-// DIFFERENT our-number + same customer becomes a separate conversation.
+// Conversations are owned per user: the same agent + customer reuses one
+// conversation across sender numbers, while different agents may each have
+// their own conversation for the same customer and sender number.
 export const conversationsTable = pgTable("conversations", {
   id: serial("id").primaryKey(),
   contactPhone: text("contact_phone").notNull(),
@@ -19,7 +20,12 @@ export const conversationsTable = pgTable("conversations", {
   isBlocked: boolean("is_blocked").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
-  contactFromUnique: uniqueIndex("conversations_contact_from_unique").on(t.contactPhone, t.fromNumber),
+  agentContactUnique: uniqueIndex("conversations_agent_contact_unique")
+    .on(t.assignedAgentId, t.contactPhone)
+    .where(sql`${t.assignedAgentId} is not null`),
+  unassignedContactFromUnique: uniqueIndex("conversations_unassigned_contact_from_unique")
+    .on(t.contactPhone, t.fromNumber)
+    .where(sql`${t.assignedAgentId} is null`),
   listOrderIdx: index("conversations_list_order_idx").on(t.isRead, t.lastMessageAt),
   fromNumberIdx: index("conversations_from_number_idx").on(t.fromNumber),
   lastMessageAtIdx: index("conversations_last_message_at_idx").on(t.lastMessageAt),

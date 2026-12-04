@@ -16,6 +16,8 @@ export interface User {
   /** @nullable */
   email?: string | null;
   role: UserRole;
+  /** @nullable */
+  parentAdminId?: number | null;
   status: UserStatus;
   isOnline?: boolean;
   /** @nullable */

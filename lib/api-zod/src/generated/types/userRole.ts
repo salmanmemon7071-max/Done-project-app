@@ -10,6 +10,7 @@ export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 
 export const UserRole = {
+  super_admin: 'super_admin',
   admin: 'admin',
   agent: 'agent',
 } as const;

@@ -13,4 +13,6 @@ export interface UserInput {
   name?: string;
   email?: string;
   role: UserInputRole;
+  /** @nullable */
+  parentAdminId?: number | null;
 }

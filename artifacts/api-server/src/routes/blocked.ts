@@ -2,17 +2,17 @@ import { Router } from "express";
 import { db } from "@workspace/db";
 import { blockedNumbersTable, contactsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth.js";
+import { requireAuth, requireSuperAdmin, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
 
 const router = Router();
 
-router.get("/blocked", requireAuth, async (req, res) => {
+router.get("/blocked", requireAuth, requireSuperAdmin, async (req, res) => {
   const blocked = await db.select().from(blockedNumbersTable);
   res.json(blocked.map(b => ({ id: b.id, phone: b.phone, blockedById: b.blockedById, reason: b.reason, createdAt: b.createdAt.toISOString() })));
 });
 
-router.post("/blocked", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+router.post("/blocked", requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
   const { phone, reason } = req.body;
   if (!phone) { res.status(400).json({ error: "phone required" }); return; }
   const [blocked] = await db.insert(blockedNumbersTable).values({ phone, blockedById: req.user!.id, reason }).returning();
@@ -21,7 +21,7 @@ router.post("/blocked", requireAuth, requireAdmin, async (req: AuthRequest, res)
   res.status(201).json({ id: blocked.id, phone: blocked.phone, blockedById: blocked.blockedById, reason: blocked.reason, createdAt: blocked.createdAt.toISOString() });
 });
 
-router.delete("/blocked/:id", requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+router.delete("/blocked/:id", requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id as string, 10);
   const [b] = await db.select().from(blockedNumbersTable).where(eq(blockedNumbersTable.id, id)).limit(1);
   if (b) {

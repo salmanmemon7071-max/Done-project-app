@@ -1,10 +1,14 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { contactsTable, usersTable } from "@workspace/db";
-import { and, eq, like, or, ne } from "drizzle-orm";
+import { and, eq, inArray, like, ne, or } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logActivity } from "../lib/log.js";
 import { contactOwnerCondition } from "../lib/contact-list.js";
+import {
+  canAccessContactRecord, getManagedAgentIds, getScopedContactOwnerIds,
+  isSuperAdmin, isTenantAdmin,
+} from "../lib/access.js";
 
 const router = Router();
 
@@ -21,17 +25,19 @@ async function formatContact(c: typeof contactsTable.$inferSelect) {
   };
 }
 
-function canAccess(contact: typeof contactsTable.$inferSelect, req: AuthRequest) {
-  return req.user!.role === "admin" || contact.ownerAgentId === req.user!.id;
+async function allowedOwnerIds(req: AuthRequest): Promise<number[] | null> {
+  if (isSuperAdmin(req.user!)) return null;
+  if (isTenantAdmin(req.user!)) return [req.user!.id, ...(await getManagedAgentIds(req.user!))];
+  return [req.user!.id];
 }
 
 router.get("/contacts", requireAuth, async (req: AuthRequest, res) => {
   const { search } = req.query;
   const conditions = [];
 
-  // Agents only see their own contact list; admins can see every list.
-  if (req.user!.role !== "admin") {
-    conditions.push(eq(contactsTable.ownerAgentId, req.user!.id));
+  const ownerIds = await getScopedContactOwnerIds(req.user!);
+  if (ownerIds !== null) {
+    conditions.push(inArray(contactsTable.ownerAgentId, ownerIds));
   }
   if (search) {
     const s = `%${search as string}%`;
@@ -47,13 +53,22 @@ router.post("/contacts", requireAuth, async (req: AuthRequest, res) => {
   const { name, phone, email } = req.body;
   if (!phone) { res.status(400).json({ error: "phone required" }); return; }
 
-  // Agents always save into their own list. Admins may create an unassigned
-  // contact or assign one to a specific agent.
-  const requestedOwner = req.user!.role === "admin"
-    ? (req.body.ownerAgentId == null ? null : Number(req.body.ownerAgentId))
-    : req.user!.id;
+  let requestedOwner: number | null;
+  if (isSuperAdmin(req.user!)) {
+    requestedOwner = req.body.ownerAgentId == null ? null : Number(req.body.ownerAgentId);
+  } else if (isTenantAdmin(req.user!)) {
+    requestedOwner = req.body.ownerAgentId == null
+      ? req.user!.id
+      : Number(req.body.ownerAgentId);
+  } else {
+    requestedOwner = req.user!.id;
+  }
   if (requestedOwner !== null && !Number.isInteger(requestedOwner)) {
     res.status(400).json({ error: "Invalid ownerAgentId" }); return;
+  }
+  const allowed = await allowedOwnerIds(req);
+  if (requestedOwner !== null && allowed !== null && !allowed.includes(requestedOwner)) {
+    res.status(403).json({ error: "You cannot create a contact for that user" }); return;
   }
 
   const existing = await db.select({ id: contactsTable.id }).from(contactsTable)
@@ -81,24 +96,38 @@ router.post("/contacts", requireAuth, async (req: AuthRequest, res) => {
 router.get("/contacts/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id as string, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
-  if (!contact || !canAccess(contact, req)) { res.status(404).json({ error: "Not found" }); return; }
+  if (!contact || !(await canAccessContactRecord(req.user!, contact))) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
   res.json(await formatContact(contact));
 });
 
 router.patch("/contacts/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id as string, 10);
   const [existing] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
-  if (!existing || !canAccess(existing, req)) { res.status(404).json({ error: "Not found" }); return; }
+  if (!existing || !(await canAccessContactRecord(req.user!, existing))) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
 
   const { name, phone, email, ownerAgentId } = req.body;
   const updates: Partial<typeof contactsTable.$inferInsert> = {};
   if (name !== undefined) updates.name = name;
   if (phone !== undefined) updates.phone = phone;
   if (email !== undefined) updates.email = email;
-  if (req.user!.role === "admin" && ownerAgentId !== undefined) {
+  if (ownerAgentId !== undefined) {
+    if (!isSuperAdmin(req.user!) && !isTenantAdmin(req.user!)) {
+      res.status(403).json({ error: "You cannot reassign contacts" }); return;
+    }
     const parsedOwner = ownerAgentId === null ? null : Number(ownerAgentId);
     if (parsedOwner !== null && !Number.isInteger(parsedOwner)) {
       res.status(400).json({ error: "Invalid ownerAgentId" }); return;
+    }
+    if (parsedOwner === null && !isSuperAdmin(req.user!)) {
+      res.status(403).json({ error: "Only Super Admin can leave a contact unassigned" }); return;
+    }
+    const allowed = await allowedOwnerIds(req);
+    if (parsedOwner !== null && allowed !== null && !allowed.includes(parsedOwner)) {
+      res.status(403).json({ error: "You cannot assign a contact to that user" }); return;
     }
     updates.ownerAgentId = parsedOwner;
   }
@@ -137,7 +166,9 @@ router.patch("/contacts/:id", requireAuth, async (req: AuthRequest, res) => {
 router.delete("/contacts/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = parseInt(req.params.id as string, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
-  if (!contact || !canAccess(contact, req)) { res.status(404).json({ error: "Not found" }); return; }
+  if (!contact || !(await canAccessContactRecord(req.user!, contact))) {
+    res.status(404).json({ error: "Not found" }); return;
+  }
 
   await db.delete(contactsTable).where(eq(contactsTable.id, id));
   await logActivity(req.user!.id, "delete_contact", `Deleted contact ID ${id}`);

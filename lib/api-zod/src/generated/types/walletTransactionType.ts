@@ -14,4 +14,6 @@ export const WalletTransactionType = {
   deduction: 'deduction',
   sms_usage: 'sms_usage',
   voip_usage: 'voip_usage',
+  transfer_in: 'transfer_in',
+  transfer_out: 'transfer_out',
 } as const;

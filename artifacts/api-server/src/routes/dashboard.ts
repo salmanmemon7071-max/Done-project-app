@@ -1,36 +1,67 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { messagesTable, conversationsTable, phonesTable, usersTable, contactsTable, walletsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
+import {
+  conversationScope, getManagedAgentIds, getScopedContactOwnerIds,
+  isSuperAdmin, isTenantAdmin,
+} from "../lib/access.js";
 
 const router = Router();
 
 router.get("/dashboard/stats", requireAuth, async (req: AuthRequest, res) => {
-  const totalSmsSent = await db.select({ count: sql<number>`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "outbound"));
-  const totalSmsReceived = await db.select({ count: sql<number>`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "inbound"));
-  const activeConversations = await db.select({ count: sql<number>`count(*)` }).from(conversationsTable);
-  const assignedNumbers = await db.select({ count: sql<number>`count(*)` }).from(phonesTable).where(sql`assigned_agent_id IS NOT NULL`);
-  const totalAgents = await db.select({ count: sql<number>`count(*)` }).from(usersTable).where(eq(usersTable.role, "agent"));
-  const totalContacts = req.user!.role === "admin"
-    ? await db.select({ count: sql<number>`count(*)` }).from(contactsTable)
-    : await db.select({ count: sql<number>`count(*)` }).from(contactsTable)
-        .where(eq(contactsTable.ownerAgentId, req.user!.id));
-  const unreadConversations = await db.select({ count: sql<number>`count(*)` }).from(conversationsTable).where(eq(conversationsTable.isRead, false));
+  const scope = await conversationScope(req.user!);
+  const scopedConversationIds = db.select({ id: conversationsTable.id })
+    .from(conversationsTable)
+    .where(scope);
+
+  const messageScope = scope
+    ? inArray(messagesTable.conversationId, scopedConversationIds)
+    : undefined;
+  const totalSmsSent = await db.select({ count: sql<number>`count(*)` }).from(messagesTable)
+    .where(and(eq(messagesTable.direction, "outbound"), messageScope));
+  const totalSmsReceived = await db.select({ count: sql<number>`count(*)` }).from(messagesTable)
+    .where(and(eq(messagesTable.direction, "inbound"), messageScope));
+  const activeConversations = await db.select({ count: sql<number>`count(*)` })
+    .from(conversationsTable).where(scope);
+  const unreadConversations = await db.select({ count: sql<number>`count(*)` })
+    .from(conversationsTable)
+    .where(and(eq(conversationsTable.isRead, false), scope));
+
+  let assignedNumbers: number;
+  let totalAgents: number;
+  if (isSuperAdmin(req.user!)) {
+    assignedNumbers = Number((await db.select({ count: sql<number>`count(*)` }).from(phonesTable)
+      .where(sql`assigned_agent_id IS NOT NULL`))[0].count);
+    totalAgents = Number((await db.select({ count: sql<number>`count(*)` }).from(usersTable)
+      .where(eq(usersTable.role, "agent")))[0].count);
+  } else if (isTenantAdmin(req.user!)) {
+    assignedNumbers = Number((await db.select({ count: sql<number>`count(*)` }).from(phonesTable)
+      .where(and(eq(phonesTable.ownerAdminId, req.user!.id), sql`assigned_agent_id IS NOT NULL`)))[0].count);
+    totalAgents = (await getManagedAgentIds(req.user!)).length;
+  } else {
+    assignedNumbers = Number((await db.select({ count: sql<number>`count(*)` }).from(phonesTable)
+      .where(eq(phonesTable.assignedAgentId, req.user!.id)))[0].count);
+    totalAgents = 0;
+  }
+
+  const contactOwnerIds = await getScopedContactOwnerIds(req.user!);
+  const totalContacts = await db.select({ count: sql<number>`count(*)` }).from(contactsTable)
+    .where(contactOwnerIds === null ? undefined : inArray(contactsTable.ownerAgentId, contactOwnerIds));
 
   res.json({
     totalSmsSent: Number(totalSmsSent[0].count),
     totalSmsReceived: Number(totalSmsReceived[0].count),
     activeConversations: Number(activeConversations[0].count),
-    assignedNumbers: Number(assignedNumbers[0].count),
-    totalAgents: Number(totalAgents[0].count),
+    assignedNumbers,
+    totalAgents,
     totalContacts: Number(totalContacts[0].count),
     unreadConversations: Number(unreadConversations[0].count),
   });
 });
 
-router.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
-  // Daily/weekly performance resets at 4:00 AM Pakistan time (Asia/Karachi).
+router.get("/dashboard/agent-stats", requireAuth, async (req: AuthRequest, res) => {
   const TZ = "Asia/Karachi";
   const dailyBoundary = `(
     date_trunc('day', now() at time zone '${TZ}') + interval '4 hours'
@@ -41,13 +72,17 @@ router.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
     - (case when (now() at time zone '${TZ}') < (date_trunc('week', now() at time zone '${TZ}') + interval '4 hours') then interval '7 days' else interval '0 day' end)
   ) at time zone '${TZ}'`;
 
-  const agents = await db.select().from(usersTable).where(eq(usersTable.role, "agent"));
+  let agents;
+  if (isSuperAdmin(req.user!)) {
+    agents = await db.select().from(usersTable).where(eq(usersTable.role, "agent"));
+  } else if (isTenantAdmin(req.user!)) {
+    agents = await db.select().from(usersTable)
+      .where(and(eq(usersTable.role, "agent"), eq(usersTable.parentAdminId, req.user!.id)));
+  } else {
+    agents = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id));
+  }
 
-  // SMS are counted PART-WISE (billing units): a long SMS billed as N parts counts as N.
-  // Source of truth is wallet_transactions (what was actually charged), so the count matches
-  // the money deducted. Parts are parsed from the note "(N part…)"; older notes without a
-  // part count default to 1. MMS is billed flat and excluded from these SMS counts.
-  const partsExpr = `case when wt.note like 'SMS %' then coalesce((substring(wt.note from '\\((\\d+) part'))::int, 1) else 0 end`;
+  const partsExpr = `case when wt.note like 'SMS %' then coalesce((substring(wt.note from '\\\\((\\\\d+) part'))::int, 1) else 0 end`;
   const smsCounts = await db.execute(sql.raw(`
     with tx as (
       select

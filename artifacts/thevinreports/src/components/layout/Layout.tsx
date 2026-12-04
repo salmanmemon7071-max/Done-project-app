@@ -8,18 +8,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { isTenantAdmin, roleLabel } from "@/lib/roles";
 
 const navItems = [
-  { href: "/dashboard", icon: BarChart2, label: "Dashboard", roles: ["admin", "agent"] },
-  { href: "/conversations", icon: MessageSquare, label: "Conversations", roles: ["admin", "agent"] },
-  { href: "/contacts", icon: Contact2, label: "Contacts", roles: ["admin", "agent"] },
-  { href: "/transfers", icon: ArrowLeftRight, label: "Transfers", roles: ["admin", "agent"] },
-  { href: "/wallets", icon: Wallet, label: "Wallets", roles: ["admin", "agent"] },
-  { href: "/users", icon: Users, label: "Agents", roles: ["admin"] },
-  { href: "/phones", icon: Phone, label: "Phone Numbers", roles: ["admin"] },
-  { href: "/blocked", icon: Shield, label: "Blocked", roles: ["admin"] },
-  { href: "/logs", icon: FileText, label: "Activity Logs", roles: ["admin"] },
-  { href: "/settings", icon: Settings, label: "Settings", roles: ["admin", "agent"] },
+  { href: "/dashboard", icon: BarChart2, label: "Dashboard", roles: ["super_admin", "admin", "agent"] },
+  { href: "/conversations", icon: MessageSquare, label: "Conversations", roles: ["super_admin", "admin", "agent"] },
+  { href: "/contacts", icon: Contact2, label: "Contacts", roles: ["super_admin", "admin", "agent"] },
+  { href: "/transfers", icon: ArrowLeftRight, label: "Transfers", roles: ["super_admin", "admin", "agent"] },
+  { href: "/wallets", icon: Wallet, label: "Wallets", roles: ["super_admin", "admin", "agent"] },
+  { href: "/users", icon: Users, label: "Users", roles: ["super_admin", "admin"] },
+  { href: "/phones", icon: Phone, label: "Phone Numbers", roles: ["super_admin", "admin"] },
+  { href: "/blocked", icon: Shield, label: "Blocked", roles: ["super_admin"] },
+  { href: "/logs", icon: FileText, label: "Activity Logs", roles: ["super_admin", "admin"] },
+  { href: "/settings", icon: Settings, label: "Settings", roles: ["super_admin", "admin", "agent"] },
 ];
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -69,7 +70,11 @@ export default function Layout({ children }: { children: ReactNode }) {
                     : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 )}>
                   <item.icon className="w-4 h-4 flex-shrink-0" />
-                  {!collapsed && <span>{item.label}</span>}
+                  {!collapsed && (
+                    <span>
+                      {item.href === "/users" && isTenantAdmin(user?.role) ? "Agents" : item.label}
+                    </span>
+                  )}
                 </a>
               </Link>
             );
@@ -83,7 +88,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <p className="text-xs font-medium text-sidebar-foreground truncate">
                 {user.name || user.username}
               </p>
-              <p className="text-xs text-muted-foreground capitalize">{user.role}</p>
+              <p className="text-xs text-muted-foreground">{roleLabel(user.role)}</p>
             </div>
           )}
           <div className="flex items-center gap-1">

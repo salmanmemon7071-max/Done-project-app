@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/contexts/ThemeContext";
 import { safeStorage } from "@/lib/safeStorage";
 import { Key, Eye, EyeOff, Moon, Sun, Download, Check } from "lucide-react";
+import { isManager, isSuperAdmin } from "@/lib/roles";
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -19,14 +20,14 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
 
   const { data: telnyxSettings } = useGetTelnyxSettings({
-    query: { enabled: user?.role === "admin", queryKey: getGetTelnyxSettingsQueryKey() },
+    query: { enabled: isSuperAdmin(user?.role), queryKey: getGetTelnyxSettingsQueryKey() },
   });
   const saveTelnyx = useSaveTelnyxSettings();
   const [apiKey, setApiKey] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
 
   const { data: billing } = useGetBillingMode({
-    query: { enabled: user?.role === "admin", queryKey: getGetBillingModeQueryKey() },
+    query: { enabled: isSuperAdmin(user?.role), queryKey: getGetBillingModeQueryKey() },
   });
   const saveBilling = useSaveBillingMode();
   const currentMode = billing?.mode ?? "high";
@@ -99,7 +100,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        {user?.role === "admin" && (
+        {isSuperAdmin(user?.role) && (
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Telnyx Integration</CardTitle>
@@ -148,10 +149,11 @@ export default function SettingsPage() {
           </Card>
         )}
 
-        {user?.role === "admin" && (
+        {isSuperAdmin(user?.role) && (
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Billing Mode</CardTitle>
+              <CardTitle className="text-sm">Billing Rates</CardTitle>
+              <CardDescription className="text-xs">Only Super Admin can change billing rates/mode.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               {([
@@ -177,7 +179,7 @@ export default function SettingsPage() {
           </Card>
         )}
 
-        {user?.role === "admin" && (
+        {isManager(user?.role) && (
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">Data Export</CardTitle>

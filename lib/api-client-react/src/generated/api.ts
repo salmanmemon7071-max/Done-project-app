@@ -48,6 +48,7 @@ import type {
   OnlineStatus,
   Ownership,
   OwnershipTransferInput,
+  PhoneAdminAssignInput,
   PhoneAssignInput,
   PhoneInput,
   PhoneNumber,
@@ -62,7 +63,8 @@ import type {
   UserUpdate,
   Wallet,
   WalletTransaction,
-  WalletTransactionInput
+  WalletTransactionInput,
+  WalletTransferResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -2313,7 +2315,7 @@ export const getAssignPhoneUrl = (id: number,) => {
 }
 
 /**
- * @summary Assign phone number to agent
+ * @summary Assign phone number to an agent (admin scope)
  */
 export const assignPhone = async (id: number,
     phoneAssignInput: PhoneAssignInput, options?: RequestInit): Promise<PhoneNumber> => {
@@ -2362,7 +2364,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type AssignPhoneMutationError = ErrorType<unknown>
 
     /**
- * @summary Assign phone number to agent
+ * @summary Assign phone number to an agent (admin scope)
  */
 export const useAssignPhone = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignPhone>>, TError,{id: number;data: BodyType<PhoneAssignInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2373,6 +2375,77 @@ export const useAssignPhone = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getAssignPhoneMutationOptions(options));
+    }
+
+export const getAssignPhoneToAdminUrl = (id: number,) => {
+
+
+
+
+  return `/api/phones/${id}/assign-admin`
+}
+
+/**
+ * @summary Allocate phone number to an admin (Super Admin only)
+ */
+export const assignPhoneToAdmin = async (id: number,
+    phoneAdminAssignInput: PhoneAdminAssignInput, options?: RequestInit): Promise<PhoneNumber> => {
+
+  return customFetch<PhoneNumber>(getAssignPhoneToAdminUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(phoneAdminAssignInput)
+  }
+);}
+
+
+
+
+export const getAssignPhoneToAdminMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignPhoneToAdmin>>, TError,{id: number;data: BodyType<PhoneAdminAssignInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignPhoneToAdmin>>, TError,{id: number;data: BodyType<PhoneAdminAssignInput>}, TContext> => {
+
+const mutationKey = ['assignPhoneToAdmin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignPhoneToAdmin>>, {id: number;data: BodyType<PhoneAdminAssignInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  assignPhoneToAdmin(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignPhoneToAdminMutationResult = NonNullable<Awaited<ReturnType<typeof assignPhoneToAdmin>>>
+    export type AssignPhoneToAdminMutationBody = BodyType<PhoneAdminAssignInput>
+    export type AssignPhoneToAdminMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Allocate phone number to an admin (Super Admin only)
+ */
+export const useAssignPhoneToAdmin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignPhoneToAdmin>>, TError,{id: number;data: BodyType<PhoneAdminAssignInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof assignPhoneToAdmin>>,
+        TError,
+        {id: number;data: BodyType<PhoneAdminAssignInput>},
+        TContext
+      > => {
+      return useMutation(getAssignPhoneToAdminMutationOptions(options));
     }
 
 export const getUnassignPhoneUrl = (id: number,) => {
@@ -2662,6 +2735,77 @@ export const useDeductWallet = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeductWalletMutationOptions(options));
+    }
+
+export const getTransferWalletUrl = (userId: number,) => {
+
+
+
+
+  return `/api/wallets/${userId}/transfer`
+}
+
+/**
+ * @summary Transfer balance from my wallet to a managed user
+ */
+export const transferWallet = async (userId: number,
+    walletTransactionInput: WalletTransactionInput, options?: RequestInit): Promise<WalletTransferResult> => {
+
+  return customFetch<WalletTransferResult>(getTransferWalletUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(walletTransactionInput)
+  }
+);}
+
+
+
+
+export const getTransferWalletMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferWallet>>, TError,{userId: number;data: BodyType<WalletTransactionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof transferWallet>>, TError,{userId: number;data: BodyType<WalletTransactionInput>}, TContext> => {
+
+const mutationKey = ['transferWallet'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof transferWallet>>, {userId: number;data: BodyType<WalletTransactionInput>}> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  transferWallet(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TransferWalletMutationResult = NonNullable<Awaited<ReturnType<typeof transferWallet>>>
+    export type TransferWalletMutationBody = BodyType<WalletTransactionInput>
+    export type TransferWalletMutationError = ErrorType<void>
+
+    /**
+ * @summary Transfer balance from my wallet to a managed user
+ */
+export const useTransferWallet = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof transferWallet>>, TError,{userId: number;data: BodyType<WalletTransactionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof transferWallet>>,
+        TError,
+        {userId: number;data: BodyType<WalletTransactionInput>},
+        TContext
+      > => {
+      return useMutation(getTransferWalletMutationOptions(options));
     }
 
 export const getGetWalletTransactionsUrl = (userId: number,) => {

@@ -15,6 +15,34 @@
       "when": 1796411770897,
       "tag": "0001_last_kingpin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796413343764,
+      "tag": "0002_serious_grim_reaper",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796413636903,
+      "tag": "0003_overjoyed_mongoose",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796413712008,
+      "tag": "0004_tough_morlocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796413720970,
+      "tag": "0005_rich_photon",
+      "breakpoints": true
     }
   ]
 }

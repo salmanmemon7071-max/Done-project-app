@@ -25,7 +25,7 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Global admin setting stored in settings table key `billing_mode` = "high" (default) | "low" | "cost". Read via `getBillingMode()` in api-server billing-mode lib; defaults to "high" when missing/invalid. LEGACY value "profit" maps to "high".
 - SMS rate per tier: high=SMS_RATE_PER_PART ($0.015), low=SMS_RATE_LOW_PER_PART ($0.010), cost=SMS_COST_PER_PART (≈$0.0096, Telnyx pass-through, zero margin). MMS: only "cost" drops to MMS_COST (≈$0.005); "high" & "low" both keep MMS_RATE ($0.15).
 - `smsCost(parts, mode)` / `mmsCost(mode)` are mode-aware (default "high"); charging code in messages.ts (outbound) + webhook.ts (inbound SMS+MMS) calls getBillingMode() then passes mode.
-- Admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireAdmin), return {mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost}. Input mode enum [high,low,cost]. UI = 3 buttons in settings.tsx, active one highlighted; labelled "Diller On" (high) / "Kam" (low) / "Diller Off" (cost).
+- Super-admin-only endpoints: `GET/POST /settings/billing-mode` (requireAuth+requireSuperAdmin), return {mode, smsHigh, smsLow, smsCost, mmsRate, mmsCost}. Tenant admins must NOT see or set rates. Input mode enum [high,low,cost]. UI = 3 buttons in settings.tsx, visible only to super_admin.
 - **Why:** owner wanted to pick between full profit, a tighter margin, or run at cost. Rates are fixed approximations of measured Telnyx cost, NOT per-message actuals. When adding a 4th tier: add rate const + extend BillingMode union + normalizeMode + openapi enum + regen + UI button.
 
 # Country-prefix SMS rate override (destination pricing)
@@ -47,11 +47,21 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Recharge caps at 500 (Math.min), which still works from a negative starting balance.
 
 # Agent ledger visibility (must be server-side)
-- Agents must NOT see deductions/usage/notes/balances — only admin deposits (type==="recharge").
+- Agents must NOT see deductions/usage/notes/balances — only wallet credits (type==="recharge" or "transfer_in").
 - **Why:** hiding it only in the frontend still leaks the full ledger via the network response/devtools.
-- **How to apply:** enforce in `GET /wallets/:userId/transactions` — if role !== "admin", return recharge rows with minimal fields only. Keep the frontend filter too as defense-in-depth.
+- **How to apply:** enforce in `GET /wallets/:userId/transactions` — if role === "agent", return recharge/transfer_in rows with minimal fields only. Tenant admins are scoped to their own and their agents' wallets; super admin sees all.
 
 # Ownership no longer blocks sending (July 2026 owner decision)
 - Any agent may SMS any customer from their OWN assigned number — the 403 "assigned to another agent" block was removed by owner request (no chat-transfer needed).
 - Attribution rule: a SUCCESSFUL outbound send reassigns conversations.assignedAgentId to the sender (inbound charges follow the last replier); contact.ownerAgentId is only a first-time fallback. Failed sends must NEVER change either — that was a caught regression.
 - **Why:** owner wants agents to freely work the same customer; ownership retained purely for inbound billing attribution.
+
+# Super Admin -> Admin -> Agent wallets/numbers
+- Super Admin creates tenant admins, allocates phone numbers to them, and funds
+  admin wallets from the super admin's own wallet (`POST /wallets/:userId/transfer`).
+- Tenant admins create/manage only their own agents, assign only their allocated
+  numbers, and fund agents from their own wallet. They cannot mint/recharge,
+  set billing rates, add/import/delete global numbers, or access another tenant.
+- Direct `recharge`/`deduct` are super-admin-only. Transfers write paired
+  `transfer_out`/`transfer_in` ledger rows in one DB transaction and require
+  sufficient sender balance.

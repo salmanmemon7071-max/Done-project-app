@@ -45,6 +45,7 @@ router.post("/auth/login", async (req, res) => {
       email: user.email,
       role: user.role,
       status: user.status,
+      parentAdminId: user.parentAdminId,
       isOnline: user.isOnline,
       lastSeen: user.lastSeen?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(),
@@ -63,7 +64,8 @@ router.get("/auth/me", requireAuth, async (req: AuthRequest, res) => {
   if (!user) { res.status(404).json({ error: "Not found" }); return; }
   res.json({
     id: user.id, username: user.username, name: user.name, email: user.email,
-    role: user.role, status: user.status, isOnline: user.isOnline,
+    role: user.role, status: user.status, parentAdminId: user.parentAdminId,
+    isOnline: user.isOnline,
     lastSeen: user.lastSeen?.toISOString() ?? null, createdAt: user.createdAt.toISOString(),
   });
 });

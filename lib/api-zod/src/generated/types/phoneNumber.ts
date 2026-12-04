@@ -13,5 +13,8 @@ export interface PhoneNumber {
   /** @nullable */
   assignedAgentId?: number | null;
   assignedAgent?: User;
+  /** @nullable */
+  ownerAdminId?: number | null;
+  ownerAdmin?: User;
   createdAt: string;
 }

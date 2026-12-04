@@ -4,7 +4,7 @@ import {
   messagesTable, conversationsTable, blockedNumbersTable,
   walletsTable, walletTransactionsTable, phonesTable
 } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull, desc } from "drizzle-orm";
 import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost, mmsCost, isMmsPayload } from "../lib/billing.js";
 import { getBillingMode } from "../lib/billing-mode.js";
@@ -50,25 +50,62 @@ router.post("/webhook/telnyx", async (req, res) => {
       // Resolve the contact inside the list of the agent who owns the receiving
       // number. Each agent has an independent contact record/name for the same
       // customer phone number.
-      const [receivingPhone] = await db.select({ assignedAgentId: phonesTable.assignedAgentId })
+      const [receivingPhone] = await db.select({
+        assignedAgentId: phonesTable.assignedAgentId,
+        ownerAdminId: phonesTable.ownerAdminId,
+      })
         .from(phonesTable)
         .where(eq(phonesTable.number, to))
         .limit(1);
-      const contactOwnerId = receivingPhone?.assignedAgentId ?? null;
+      const contactOwnerId = receivingPhone?.assignedAgentId
+        ?? receivingPhone?.ownerAdminId
+        ?? null;
       const contact = await findOrCreateContactForOwner(from, contactOwnerId);
 
       // Find or create conversation, keyed by the (our-number, customer) pair:
       // an inbound message to a specific one of our numbers belongs to that
       // number's conversation; if none exists yet, create a new one.
+      const conversationOwner = contactOwnerId === null
+        ? isNull(conversationsTable.assignedAgentId)
+        : eq(conversationsTable.assignedAgentId, contactOwnerId);
       let conv = (await db.select().from(conversationsTable)
-        .where(and(eq(conversationsTable.contactPhone, from), eq(conversationsTable.fromNumber, to)))
+        .where(and(
+          eq(conversationsTable.contactPhone, from),
+          eq(conversationsTable.fromNumber, to),
+          conversationOwner,
+        ))
         .limit(1))[0];
       if (!conv) {
-        [conv] = await db.insert(conversationsTable).values({
-          contactPhone: from, contactId: contact.id, fromNumber: to,
-          lastMessage: body, lastMessageAt: new Date(),
-          unreadCount: 1, isRead: false,
-        }).returning();
+        try {
+          [conv] = await db.insert(conversationsTable).values({
+            contactPhone: from, contactId: contact.id, fromNumber: to,
+            assignedAgentId: contactOwnerId,
+            lastMessage: body, lastMessageAt: new Date(),
+            unreadCount: 1, isRead: false,
+          }).returning();
+        } catch (err) {
+          // Concurrent inbound webhooks can race to create the same
+          // per-agent conversation. Re-read the winner and append there.
+          if ((err as { code?: string }).code !== "23505") throw err;
+          const raceConditions = [
+            eq(conversationsTable.contactPhone, from),
+            contactOwnerId === null
+              ? isNull(conversationsTable.assignedAgentId)
+              : eq(conversationsTable.assignedAgentId, contactOwnerId),
+          ];
+          if (contactOwnerId === null) {
+            raceConditions.push(eq(conversationsTable.fromNumber, to));
+          }
+          [conv] = await db.select().from(conversationsTable)
+            .where(and(...raceConditions))
+            .orderBy(desc(conversationsTable.lastMessageAt))
+            .limit(1);
+          if (!conv) throw err;
+          await db.update(conversationsTable).set({
+            lastMessage: body, lastMessageAt: new Date(),
+            unreadCount: (conv.unreadCount || 0) + 1, isRead: false,
+          }).where(eq(conversationsTable.id, conv.id));
+        }
       } else {
         await db.update(conversationsTable).set({
           lastMessage: body, lastMessageAt: new Date(),

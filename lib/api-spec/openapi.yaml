@@ -609,7 +609,7 @@ paths:
     post:
       operationId: assignPhone
       tags: [phones]
-      summary: Assign phone number to agent
+      summary: Assign phone number to an agent (admin scope)
       parameters:
         - name: id
           in: path
@@ -625,6 +625,31 @@ paths:
       responses:
         "200":
           description: Assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhoneNumber"
+
+  /phones/{id}/assign-admin:
+    post:
+      operationId: assignPhoneToAdmin
+      tags: [phones]
+      summary: Allocate phone number to an admin (Super Admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneAdminAssignInput"
+      responses:
+        "200":
+          description: Assigned to admin
           content:
             application/json:
               schema:
@@ -714,6 +739,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Wallet"
+
+  /wallets/{userId}/transfer:
+    post:
+      operationId: transferWallet
+      tags: [wallets]
+      summary: Transfer balance from my wallet to a managed user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WalletTransactionInput"
+      responses:
+        "200":
+          description: Transfer completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletTransferResult"
+        "400":
+          description: Invalid amount or insufficient balance
+        "403":
+          description: Not allowed to fund this user
+        "404":
+          description: User not found
 
   /wallets/{userId}/transactions:
     get:
@@ -1131,7 +1187,9 @@ components:
           type: ["string", "null"]
         role:
           type: string
-          enum: [admin, agent]
+          enum: [super_admin, admin, agent]
+        parentAdminId:
+          type: ["integer", "null"]
         status:
           type: string
           enum: [active, disabled]
@@ -1157,6 +1215,8 @@ components:
         role:
           type: string
           enum: [admin, agent]
+        parentAdminId:
+          type: ["integer", "null"]
 
     UserUpdate:
       type: object
@@ -1348,6 +1408,10 @@ components:
           type: ["integer", "null"]
         assignedAgent:
           $ref: "#/components/schemas/User"
+        ownerAdminId:
+          type: ["integer", "null"]
+        ownerAdmin:
+          $ref: "#/components/schemas/User"
         createdAt:
           type: string
 
@@ -1360,9 +1424,15 @@ components:
 
     PhoneAssignInput:
       type: object
-      required: [agentId]
       properties:
         agentId:
+          type: ["integer", "null"]
+
+    PhoneAdminAssignInput:
+      type: object
+      required: [adminId]
+      properties:
+        adminId:
           type: integer
 
     # ─── WALLET ───────────────────────────────────────────────────
@@ -1394,6 +1464,15 @@ components:
         note:
           type: string
 
+    WalletTransferResult:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          $ref: "#/components/schemas/Wallet"
+        to:
+          $ref: "#/components/schemas/Wallet"
+
     WalletTransaction:
       type: object
       required: [id, walletId, type, amount, balanceBefore, balanceAfter, createdAt]
@@ -1404,7 +1483,7 @@ components:
           type: integer
         type:
           type: string
-          enum: [recharge, deduction, sms_usage, voip_usage]
+          enum: [recharge, deduction, sms_usage, voip_usage, transfer_in, transfer_out]
         amount:
           type: number
         balanceBefore:

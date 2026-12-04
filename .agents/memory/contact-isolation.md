@@ -7,7 +7,8 @@ description: Contacts and their names are scoped to the owning agent; admins see
   `(owner_agent_id, phone)` plus a partial unique index for unassigned
   (`owner_agent_id IS NULL`) rows.
 - Agents can list/read/edit/delete only contacts where
-  `owner_agent_id = user.id`; admins can access every contact. Never reintroduce
+  `owner_agent_id = user.id`; tenant admins can access their own and their
+  agents' contacts; super admins can access every contact. Never reintroduce
   a global `phone` uniqueness or unfiltered contact query.
 - The same phone may therefore exist once for each agent with a different
   name. `GET /conversations` must resolve the displayed contact name by
@@ -17,4 +18,5 @@ description: Contacts and their names are scoped to the owning agent; admins see
 - New contact creation must go through
   `artifacts/api-server/src/lib/contact-list.ts` so the per-owner uniqueness
   and race handling stay consistent. Inbound webhook resolves the owner from
-  `phones.assigned_agent_id` for the receiving number.
+  `phones.assigned_agent_id`, falling back to `phones.owner_admin_id` for an
+  admin-owned unassigned number.

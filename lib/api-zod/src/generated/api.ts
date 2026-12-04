@@ -30,7 +30,8 @@ export const LoginResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -54,7 +55,8 @@ export const GetMeResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -89,7 +91,8 @@ export const ListUsersResponseItem = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -106,7 +109,8 @@ export const CreateUserBody = zod.object({
   "password": zod.string(),
   "name": zod.string().optional(),
   "email": zod.string().optional(),
-  "role": zod.enum(['admin', 'agent'])
+  "role": zod.enum(['admin', 'agent']),
+  "parentAdminId": zod.number().nullish()
 })
 
 export const CreateUserResponse = zod.object({
@@ -114,7 +118,8 @@ export const CreateUserResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -134,7 +139,8 @@ export const GetUserResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -160,7 +166,8 @@ export const UpdateUserResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -194,7 +201,8 @@ export const UpdateUserStatusResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -237,7 +245,8 @@ export const ListContactsResponseItem = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -269,7 +278,8 @@ export const CreateContactResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -298,7 +308,8 @@ export const GetContactResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -333,7 +344,8 @@ export const UpdateContactResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -374,7 +386,8 @@ export const ListConversationsResponseItem = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -411,7 +424,8 @@ export const CreateConversationResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -446,7 +460,8 @@ export const GetConversationResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -594,7 +609,21 @@ export const ListPhonesResponseItem = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
+  "status": zod.enum(['active', 'disabled']),
+  "isOnline": zod.boolean().optional(),
+  "lastSeen": zod.string().nullish(),
+  "createdAt": zod.string()
+}).optional(),
+  "ownerAdminId": zod.number().nullish(),
+  "ownerAdmin": zod.object({
+  "id": zod.number(),
+  "username": zod.string(),
+  "name": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -621,7 +650,21 @@ export const AddPhoneResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
+  "status": zod.enum(['active', 'disabled']),
+  "isOnline": zod.boolean().optional(),
+  "lastSeen": zod.string().nullish(),
+  "createdAt": zod.string()
+}).optional(),
+  "ownerAdminId": zod.number().nullish(),
+  "ownerAdmin": zod.object({
+  "id": zod.number(),
+  "username": zod.string(),
+  "name": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -642,14 +685,14 @@ export const DeletePhoneResponse = zod.void()
 
 
 /**
- * @summary Assign phone number to agent
+ * @summary Assign phone number to an agent (admin scope)
  */
 export const AssignPhoneParams = zod.object({
   "id": zod.coerce.number()
 })
 
 export const AssignPhoneBody = zod.object({
-  "agentId": zod.number()
+  "agentId": zod.number().nullish()
 })
 
 export const AssignPhoneResponse = zod.object({
@@ -661,7 +704,65 @@ export const AssignPhoneResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
+  "status": zod.enum(['active', 'disabled']),
+  "isOnline": zod.boolean().optional(),
+  "lastSeen": zod.string().nullish(),
+  "createdAt": zod.string()
+}).optional(),
+  "ownerAdminId": zod.number().nullish(),
+  "ownerAdmin": zod.object({
+  "id": zod.number(),
+  "username": zod.string(),
+  "name": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
+  "status": zod.enum(['active', 'disabled']),
+  "isOnline": zod.boolean().optional(),
+  "lastSeen": zod.string().nullish(),
+  "createdAt": zod.string()
+}).optional(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Allocate phone number to an admin (Super Admin only)
+ */
+export const AssignPhoneToAdminParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const AssignPhoneToAdminBody = zod.object({
+  "adminId": zod.number()
+})
+
+export const AssignPhoneToAdminResponse = zod.object({
+  "id": zod.number(),
+  "number": zod.string(),
+  "assignedAgentId": zod.number().nullish(),
+  "assignedAgent": zod.object({
+  "id": zod.number(),
+  "username": zod.string(),
+  "name": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
+  "status": zod.enum(['active', 'disabled']),
+  "isOnline": zod.boolean().optional(),
+  "lastSeen": zod.string().nullish(),
+  "createdAt": zod.string()
+}).optional(),
+  "ownerAdminId": zod.number().nullish(),
+  "ownerAdmin": zod.object({
+  "id": zod.number(),
+  "username": zod.string(),
+  "name": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -746,6 +847,40 @@ export const DeductWalletResponse = zod.object({
 
 
 /**
+ * @summary Transfer balance from my wallet to a managed user
+ */
+export const TransferWalletParams = zod.object({
+  "userId": zod.coerce.number()
+})
+
+export const TransferWalletBody = zod.object({
+  "amount": zod.number(),
+  "note": zod.string().optional()
+})
+
+export const TransferWalletResponse = zod.object({
+  "from": zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "balance": zod.number(),
+  "totalSmsUsage": zod.number().optional(),
+  "totalVoipMinutes": zod.number().optional(),
+  "totalSpent": zod.number().optional(),
+  "createdAt": zod.string()
+}),
+  "to": zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "balance": zod.number(),
+  "totalSmsUsage": zod.number().optional(),
+  "totalVoipMinutes": zod.number().optional(),
+  "totalSpent": zod.number().optional(),
+  "createdAt": zod.string()
+})
+})
+
+
+/**
  * @summary Wallet transaction history
  */
 export const GetWalletTransactionsParams = zod.object({
@@ -755,7 +890,7 @@ export const GetWalletTransactionsParams = zod.object({
 export const GetWalletTransactionsResponseItem = zod.object({
   "id": zod.number(),
   "walletId": zod.number(),
-  "type": zod.enum(['recharge', 'deduction', 'sms_usage', 'voip_usage']),
+  "type": zod.enum(['recharge', 'deduction', 'sms_usage', 'voip_usage', 'transfer_in', 'transfer_out']),
   "amount": zod.number(),
   "balanceBefore": zod.number(),
   "balanceAfter": zod.number(),
@@ -781,7 +916,8 @@ export const GetOwnershipResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),
@@ -810,7 +946,8 @@ export const TransferOwnershipResponse = zod.object({
   "username": zod.string(),
   "name": zod.string().nullish(),
   "email": zod.string().nullish(),
-  "role": zod.enum(['admin', 'agent']),
+  "role": zod.enum(['super_admin', 'admin', 'agent']),
+  "parentAdminId": zod.number().nullish(),
   "status": zod.enum(['active', 'disabled']),
   "isOnline": zod.boolean().optional(),
   "lastSeen": zod.string().nullish(),

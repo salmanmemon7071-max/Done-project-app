@@ -16,14 +16,14 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
 try {
   const existing = await pool.query(
-    "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+    "SELECT id FROM users WHERE role = 'super_admin' LIMIT 1",
   );
 
   if (existing.rowCount === 0) {
     const passwordHash = await bcrypt.hash("admin123", 10);
     const inserted = await pool.query(
       `INSERT INTO users (username, password_hash, name, role, status)
-       VALUES ('admin', $1, 'Administrator', 'admin', 'active')
+       VALUES ('admin', $1, 'Administrator', 'super_admin', 'active')
        RETURNING id`,
       [passwordHash],
     );
@@ -34,7 +34,7 @@ try {
        ON CONFLICT (user_id) DO NOTHING`,
       [adminId],
     );
-    console.log("Default admin created: username=admin, password=admin123");
+    console.log("Default super admin created: username=admin, password=admin123");
   } else {
     console.log("Admin user already exists; seed skipped.");
   }

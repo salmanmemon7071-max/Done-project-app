@@ -18,6 +18,7 @@ export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 
 export const UserRole = {
+  super_admin: 'super_admin',
   admin: 'admin',
   agent: 'agent',
 } as const;
@@ -38,6 +39,8 @@ export interface User {
   /** @nullable */
   email?: string | null;
   role: UserRole;
+  /** @nullable */
+  parentAdminId?: number | null;
   status: UserStatus;
   isOnline?: boolean;
   /** @nullable */
@@ -69,6 +72,8 @@ export interface UserInput {
   name?: string;
   email?: string;
   role: UserInputRole;
+  /** @nullable */
+  parentAdminId?: number | null;
 }
 
 export interface UserUpdate {
@@ -213,6 +218,9 @@ export interface PhoneNumber {
   /** @nullable */
   assignedAgentId?: number | null;
   assignedAgent?: User;
+  /** @nullable */
+  ownerAdminId?: number | null;
+  ownerAdmin?: User;
   createdAt: string;
 }
 
@@ -221,7 +229,12 @@ export interface PhoneInput {
 }
 
 export interface PhoneAssignInput {
-  agentId: number;
+  /** @nullable */
+  agentId?: number | null;
+}
+
+export interface PhoneAdminAssignInput {
+  adminId: number;
 }
 
 export interface Wallet {
@@ -239,6 +252,11 @@ export interface WalletTransactionInput {
   note?: string;
 }
 
+export interface WalletTransferResult {
+  from: Wallet;
+  to: Wallet;
+}
+
 export type WalletTransactionType = typeof WalletTransactionType[keyof typeof WalletTransactionType];
 
 
@@ -247,6 +265,8 @@ export const WalletTransactionType = {
   deduction: 'deduction',
   sms_usage: 'sms_usage',
   voip_usage: 'voip_usage',
+  transfer_in: 'transfer_in',
+  transfer_out: 'transfer_out',
 } as const;
 
 export interface WalletTransaction {
