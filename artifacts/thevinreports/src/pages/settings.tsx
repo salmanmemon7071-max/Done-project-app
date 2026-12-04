@@ -54,7 +54,27 @@ export default function SettingsPage() {
     if (!apiKey.trim()) { toast({ title: "Error", description: "API key required", variant: "destructive" }); return; }
     saveTelnyx.mutate(
       { data: { apiKey: apiKey.trim() } },
-      { onSuccess: () => { setApiKey(""); toast({ title: "Success", description: "Telnyx API key saved" }); queryClient.invalidateQueries(); } },
+      {
+        onSuccess: (settings) => {
+          setApiKey("");
+          // Update the visible status immediately; the refetch below keeps it
+          // in sync with the server even if the browser reuses a cached GET.
+          queryClient.setQueryData(
+            getGetTelnyxSettingsQueryKey(),
+            (current: { hasApiKey: boolean; webhookUrl?: string | null } | undefined) => ({
+              hasApiKey: true,
+              webhookUrl: settings?.webhookUrl ?? current?.webhookUrl ?? null,
+            }),
+          );
+          toast({ title: "Success", description: "Telnyx API key saved" });
+          queryClient.invalidateQueries({ queryKey: getGetTelnyxSettingsQueryKey() });
+        },
+        onError: (error) => {
+          const message = (error as { data?: { error?: string } })?.data?.error
+            || (error instanceof Error ? error.message : "API key save nahi hui");
+          toast({ title: "Save failed", description: message, variant: "destructive" });
+        },
+      },
     );
   }
 
@@ -143,7 +163,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <Button onClick={handleSaveTelnyx} disabled={saveTelnyx.isPending} className="gap-2">
-                <Key className="w-4 h-4" /> Save API Key
+                <Key className="w-4 h-4" /> {saveTelnyx.isPending ? "Saving..." : "Save API Key"}
               </Button>
             </CardContent>
           </Card>
