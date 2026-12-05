@@ -30,7 +30,7 @@ try {
     const adminId = inserted.rows[0].id;
     await pool.query(
       `INSERT INTO wallets (user_id, balance)
-       VALUES ($1, '500')
+       VALUES ($1, '0')
        ON CONFLICT (user_id) DO NOTHING`,
       [adminId],
     );

@@ -1,7 +1,7 @@
 // SMS/MMS billing rates and helpers.
 // Rate is charged PER PART (per 160-char SMS segment), same for inbound and outbound.
 //
-// Three billing modes, chosen by the admin via the "billing_mode" setting:
+// Three billing modes, chosen by the Super Admin via the "billing_mode" setting:
 //   - "high" (default): full profit rate  → SMS $0.015/part.
 //   - "low":            lower profit rate → SMS $0.010/part (tighter margin).
 //   - "cost":           Telnyx real cost  → SMS ~$0.0096/part (pass-through, no margin).

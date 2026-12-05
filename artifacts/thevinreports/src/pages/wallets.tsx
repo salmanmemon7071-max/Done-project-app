@@ -21,8 +21,9 @@ function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp:
     query: { queryKey: getGetWalletTransactionsQueryKey(userId) },
   });
   const balance = wallet?.balance ?? 0;
-  const low = balance <= 2;
-  const zero = balance <= 0;
+  const unlimited = wallet?.unlimited ?? false;
+  const low = !unlimited && balance <= 2;
+  const zero = !unlimited && balance <= 0;
 
   const history = transactions ?? [];
 
@@ -34,13 +35,14 @@ function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp:
         </div>
         <div className="flex-1">
           <p className="text-xs text-muted-foreground">My Wallet Balance</p>
-          <p className={`text-3xl font-bold ${zero ? "text-destructive" : low ? "text-orange-500" : "text-foreground"}`}>
-            ${balance.toFixed(2)}
+          <p className={`text-3xl font-bold ${unlimited ? "text-primary" : zero ? "text-destructive" : low ? "text-orange-500" : "text-foreground"}`}>
+            {unlimited ? "Unlimited" : `$${balance.toFixed(2)}`}
           </p>
+          {unlimited && <p className="text-xs text-muted-foreground mt-0.5">No balance limit or deductions</p>}
           {low && !zero && <p className="text-xs text-orange-500 mt-0.5">Low balance</p>}
           {zero && <p className="text-xs text-destructive mt-0.5">Balance empty</p>}
         </div>
-        {canTopUp && <Button size="sm" onClick={onTopUp}>Add / Deduct Funds</Button>}
+        {canTopUp && !unlimited && <Button size="sm" onClick={onTopUp}>Add / Deduct Funds</Button>}
       </div>
 
       <div>
@@ -84,12 +86,15 @@ function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp:
 function UserWalletCard({ userId, name, onFund }: { userId: number; name: string; onFund: () => void }) {
   const { data: wallet } = useGetWallet(userId, { query: { queryKey: getGetWalletQueryKey(userId) } });
   const balance = wallet?.balance ?? 0;
-  const low = balance <= 2;
+  const unlimited = wallet?.unlimited ?? false;
+  const low = !unlimited && balance <= 2;
   return (
     <div className="p-4 rounded-xl border border-border bg-card">
       <div className="flex items-center justify-between mb-2">
         <p className="text-sm font-medium">{name}</p>
-        <Badge variant={low ? "destructive" : "outline"} className="text-xs">${balance.toFixed(2)}</Badge>
+        <Badge variant={unlimited ? "default" : low ? "destructive" : "outline"} className="text-xs">
+          {unlimited ? "Unlimited" : `$${balance.toFixed(2)}`}
+        </Badge>
       </div>
       <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground mb-3">
         <span>Total spent: ${wallet?.totalSpent?.toFixed(2) ?? "0.00"}</span>
@@ -123,7 +128,7 @@ export default function WalletsPage() {
           </h1>
           <p className="text-xs text-muted-foreground">
             {superAdmin
-              ? "Fund admins from your wallet; admins then fund their own agents."
+              ? "Your wallet is unlimited. Fund admins any amount; admins then fund their own agents."
               : tenantAdmin
                 ? "Transfer your wallet balance to your agents."
                 : "Your balance and received funds."}

@@ -12,11 +12,12 @@ import {
 
 const router = Router();
 
-function formatWallet(w: typeof walletsTable.$inferSelect) {
+function formatWallet(w: typeof walletsTable.$inferSelect, unlimited = false) {
   return {
     id: w.id, userId: w.userId, balance: parseFloat(w.balance),
     totalSmsUsage: parseFloat(w.totalSmsUsage), totalVoipMinutes: parseFloat(w.totalVoipMinutes),
     totalSpent: parseFloat(w.totalSpent), createdAt: w.createdAt.toISOString(),
+    unlimited,
   };
 }
 
@@ -40,7 +41,7 @@ router.get("/wallets/:userId", requireAuth, async (req: AuthRequest, res) => {
     res.status(404).json({ error: "Wallet not found" }); return;
   }
   const wallet = await loadWallet(userId);
-  res.json(formatWallet(wallet));
+  res.json(formatWallet(wallet, target.role === "super_admin"));
 });
 
 router.get("/wallets/:userId/transactions", requireAuth, async (req: AuthRequest, res) => {
@@ -87,7 +88,11 @@ router.post("/wallets/:userId/recharge", requireAuth, requireSuperAdmin, async (
   const amt = parseFloat(amount);
   if (isNaN(amt) || amt <= 0) { res.status(400).json({ error: "Invalid amount" }); return; }
   const wallet = await loadWallet(userId);
-  const newBalance = Math.min(500, parseFloat(wallet.balance) + amt);
+  if (target.role === "super_admin") {
+    res.json(formatWallet(wallet, true));
+    return;
+  }
+  const newBalance = parseFloat(wallet.balance) + amt;
   const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) })
     .where(eq(walletsTable.id, wallet.id)).returning();
   await db.insert(walletTransactionsTable).values({
@@ -107,6 +112,10 @@ router.post("/wallets/:userId/deduct", requireAuth, requireSuperAdmin, async (re
   const amt = parseFloat(amount);
   if (isNaN(amt) || amt <= 0) { res.status(400).json({ error: "Invalid amount" }); return; }
   const wallet = await loadWallet(userId);
+  if (target.role === "super_admin") {
+    res.json(formatWallet(wallet, true));
+    return;
+  }
   const newBalance = Math.max(0, parseFloat(wallet.balance) - amt);
   const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) })
     .where(eq(walletsTable.id, wallet.id)).returning();
@@ -142,40 +151,49 @@ router.post("/wallets/:userId/transfer", requireAuth, async (req: AuthRequest, r
   if (isNaN(amt) || amt <= 0) { res.status(400).json({ error: "Invalid amount" }); return; }
 
   const senderWallet = await loadWallet(req.user!.id);
+  const senderUnlimited = req.user!.role === "super_admin";
   const senderBalance = parseFloat(senderWallet.balance);
-  if (senderBalance < amt) {
+  if (!senderUnlimited && senderBalance < amt) {
     res.status(400).json({ error: "Insufficient wallet balance" }); return;
   }
   const receiverWallet = await loadWallet(targetId);
   const receiverBalance = parseFloat(receiverWallet.balance);
-  const senderAfter = (senderBalance - amt).toFixed(4);
-  const receiverAfter = (receiverBalance + amt).toFixed(4);
+  const senderAfter = senderUnlimited ? senderBalance : senderBalance - amt;
+  const receiverAfter = receiverBalance + amt;
   const transferNote = note || `Transfer to ${target.username}`;
 
   const result = await db.transaction(async (tx) => {
-    const [sender] = await tx.update(walletsTable)
-      .set({ balance: senderAfter })
-      .where(eq(walletsTable.id, senderWallet.id))
-      .returning();
+    let sender = senderWallet;
+    if (!senderUnlimited) {
+      [sender] = await tx.update(walletsTable)
+        .set({ balance: senderAfter.toFixed(4) })
+        .where(eq(walletsTable.id, senderWallet.id))
+        .returning();
+    }
     const [receiver] = await tx.update(walletsTable)
-      .set({ balance: receiverAfter })
+      .set({ balance: receiverAfter.toFixed(4) })
       .where(eq(walletsTable.id, receiverWallet.id))
       .returning();
     await tx.insert(walletTransactionsTable).values({
       walletId: senderWallet.id, type: "transfer_out", amount: String(amt),
-      balanceBefore: senderWallet.balance, balanceAfter: senderAfter,
-      note: transferNote, adminId: req.user!.id,
+      balanceBefore: senderWallet.balance,
+      balanceAfter: senderUnlimited ? senderWallet.balance : senderAfter.toFixed(4),
+      note: senderUnlimited ? `${transferNote} (unlimited wallet)` : transferNote,
+      adminId: req.user!.id,
     });
     await tx.insert(walletTransactionsTable).values({
       walletId: receiverWallet.id, type: "transfer_in", amount: String(amt),
-      balanceBefore: receiverWallet.balance, balanceAfter: receiverAfter,
+      balanceBefore: receiverWallet.balance, balanceAfter: receiverAfter.toFixed(4),
       note: note || `Transfer from ${req.user!.username}`, adminId: req.user!.id,
     });
     return { sender, receiver };
   });
 
   await logActivity(req.user!.id, "wallet_transfer", `Transferred $${amt} to user ${targetId}`);
-  res.json({ from: formatWallet(result.sender), to: formatWallet(result.receiver) });
+  res.json({
+    from: formatWallet(result.sender, senderUnlimited),
+    to: formatWallet(result.receiver, target.role === "super_admin"),
+  });
 });
 
 export default router;

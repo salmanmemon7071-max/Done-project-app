@@ -9,6 +9,7 @@ import { emitNewMessage } from "../lib/socket.js";
 import { computeParts, smsCost, mmsCost, isMmsPayload } from "../lib/billing.js";
 import { getBillingMode } from "../lib/billing-mode.js";
 import { findOrCreateContactForOwner } from "../lib/contact-list.js";
+import { isUnlimitedWalletUser } from "../lib/wallet.js";
 
 const router = Router();
 
@@ -134,7 +135,7 @@ router.post("/webhook/telnyx", async (req, res) => {
       if (agentId) {
         const [wallet] = await db.select().from(walletsTable)
           .where(eq(walletsTable.userId, agentId)).limit(1);
-        if (wallet) {
+        if (wallet && !(await isUnlimitedWalletUser(agentId))) {
           const parts = computeParts(body, payload?.parts);
           const mode = await getBillingMode();
           const cost = isMms ? mmsCost(mode) : smsCost(parts, mode, conv.fromNumber);

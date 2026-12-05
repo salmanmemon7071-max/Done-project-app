@@ -41,10 +41,10 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Inbound MMS with no caption has empty text → store body "[Picture]" placeholder (media display not built yet).
 
 # Zero-balance & negative wallets
-- Outbound send is BLOCKED when agent balance <= 0 (precheck returns 402). Agent cannot send while broke/negative.
+- Outbound send is BLOCKED for admins/agents when balance <= 0 (precheck returns 402). Super Admin is exempt because its wallet is unlimited.
 - Deductions (outbound SMS, inbound SMS/MMS) do NOT clamp at 0 — wallet may go NEGATIVE so the agent's debt is visible.
 - **Why:** user wants incoming messages always received & charged even at zero balance; admin recharge later nets against the negative.
-- Recharge caps at 500 (Math.min), which still works from a negative starting balance.
+- Recharge has no 500 cap. New admins/agents start at 0 and stay there until funded.
 
 # Agent ledger visibility (must be server-side)
 - Agents can see wallet credits, transfers, and manual deductions. Automatic SMS usage charges are hidden from agent wallet history. Notes/balances/admin metadata stay private.
@@ -62,6 +62,12 @@ description: Money-column precision, per-part SMS billing rules, and agent-facin
 - Tenant admins create/manage only their own agents, assign only their allocated
   numbers, and fund agents from their own wallet. They cannot mint/recharge,
   set billing rates, add/import/delete global numbers, or access another tenant.
+- Super Admin wallet is unlimited (`Wallet.unlimited` in API, role-derived).
+  Transfers from Super Admin credit the receiver without checking or debiting
+  the Super Admin balance; the numeric balance is irrelevant. Sending SMS and
+  inbound billing skip Super Admin wallets entirely.
+- Admins and agents are charged the SAME Super-Admin-configured billing rate
+  for outbound/inbound SMS; Super Admin does not get charged.
 - Direct `recharge`/`deduct` are super-admin-only. Transfers write paired
-  `transfer_out`/`transfer_in` ledger rows in one DB transaction and require
-  sufficient sender balance.
+  `transfer_out`/`transfer_in` ledger rows in one DB transaction. Tenant admin
+  transfers require sufficient sender balance; Super Admin transfers do not.

@@ -46,6 +46,7 @@ export default function WalletActionDialog({
   const self = user?.id === targetId;
   const superAdmin = isSuperAdmin(user?.role);
   const canMint = self && superAdmin;
+  const unlimited = targetWallet?.unlimited ?? false;
   const pending = recharge.isPending || deduct.isPending || transfer.isPending;
 
   function refresh() {
@@ -117,12 +118,22 @@ export default function WalletActionDialog({
           <p className="text-xs text-muted-foreground">
             {canMint ? "Current Balance" : `${targetName}'s Balance`}
           </p>
-          <p className="text-3xl font-bold text-primary">${targetWallet?.balance?.toFixed(2) ?? "0.00"}</p>
+          <p className="text-3xl font-bold text-primary">
+            {unlimited ? "Unlimited" : `$${targetWallet?.balance?.toFixed(2) ?? "0.00"}`}
+          </p>
         </div>
 
+        {unlimited ? (
+          <p className="text-sm text-center text-muted-foreground py-2">
+            This wallet is unlimited. Balance changes are not needed.
+          </p>
+        ) : (
+          <>
         {!canMint && !self && (
           <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-            Transfer from your wallet. Available: <span className="font-semibold text-foreground">${myWallet?.balance?.toFixed(2) ?? "0.00"}</span>
+            Transfer from your wallet. Available: <span className="font-semibold text-foreground">
+              {myWallet?.unlimited ? "Unlimited" : `$${myWallet?.balance?.toFixed(2) ?? "0.00"}`}
+            </span>
             {superAdmin && <span className="block mt-1">Super Admin can also deduct funds directly from this wallet.</span>}
           </div>
         )}
@@ -158,6 +169,8 @@ export default function WalletActionDialog({
             )}
           </div>
         ) : null}
+          </>
+        )}
       </div>
       <DialogFooter><Button variant="ghost" onClick={onClose}>Close</Button></DialogFooter>
     </>

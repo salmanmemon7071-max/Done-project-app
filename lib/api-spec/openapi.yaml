@@ -1438,7 +1438,7 @@ components:
     # ─── WALLET ───────────────────────────────────────────────────
     Wallet:
       type: object
-      required: [id, userId, balance, createdAt]
+      required: [id, userId, balance, unlimited, createdAt]
       properties:
         id:
           type: integer
@@ -1446,6 +1446,8 @@ components:
           type: integer
         balance:
           type: number
+        unlimited:
+          type: boolean
         totalSmsUsage:
           type: number
         totalVoipMinutes:

@@ -67,11 +67,14 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     }
   }
 
-  // Check wallet balance
-  if (req.user!.role === "agent") {
-    const [wallet] = await db.select().from(walletsTable)
+  // Super Admin has an unlimited wallet. Admins and agents are charged at
+  // the same Super-Admin-configured rate and need a positive balance to send.
+  const chargeable = req.user!.role !== "super_admin";
+  let senderWallet: typeof walletsTable.$inferSelect | null = null;
+  if (chargeable) {
+    [senderWallet] = await db.select().from(walletsTable)
       .where(eq(walletsTable.userId, req.user!.id)).limit(1);
-    if (!wallet || parseFloat(wallet.balance) <= 0) {
+    if (!senderWallet || parseFloat(senderWallet.balance) <= 0) {
       res.status(402).json({ error: "Insufficient wallet balance to send SMS." });
       return;
     }
@@ -143,27 +146,23 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req: 
     await findOrCreateContactForOwner(conv.contactPhone, req.user!.id);
   }
 
-  // Deduct from wallet — only for a successfully sent SMS
-  if (req.user!.role === "agent" && msgStatus === "sent") {
-    const [wallet] = await db.select().from(walletsTable)
-      .where(eq(walletsTable.userId, req.user!.id)).limit(1);
-    if (wallet) {
-      const parts = computeParts(body, telnyxParts);
-      const mode = await getBillingMode();
-      const cost = smsCost(parts, mode, conv.fromNumber);
-      // Allow the balance to go negative — the agent may owe for the last message.
-      const newBalance = parseFloat(wallet.balance) - cost;
-      await db.update(walletsTable).set({
-        balance: String(newBalance),
-        totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),
-        totalSpent: String(parseFloat(wallet.totalSpent) + cost),
-      }).where(eq(walletsTable.id, wallet.id));
-      await db.insert(walletTransactionsTable).values({
-        walletId: wallet.id, type: "sms_usage", amount: String(cost),
-        balanceBefore: wallet.balance, balanceAfter: String(newBalance),
-        note: `SMS sent (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conversationId}`,
-      });
-    }
+  // Deduct from wallet — only for a successfully sent SMS by a non-Super-Admin.
+  if (chargeable && msgStatus === "sent" && senderWallet) {
+    const parts = computeParts(body, telnyxParts);
+    const mode = await getBillingMode();
+    const cost = smsCost(parts, mode, conv.fromNumber);
+    // Allow the balance to go negative — the user may owe for the last message.
+    const newBalance = parseFloat(senderWallet.balance) - cost;
+    await db.update(walletsTable).set({
+      balance: String(newBalance),
+      totalSmsUsage: String(parseFloat(senderWallet.totalSmsUsage) + cost),
+      totalSpent: String(parseFloat(senderWallet.totalSpent) + cost),
+    }).where(eq(walletsTable.id, senderWallet.id));
+    await db.insert(walletTransactionsTable).values({
+      walletId: senderWallet.id, type: "sms_usage", amount: String(cost),
+      balanceBefore: senderWallet.balance, balanceAfter: String(newBalance),
+      note: `SMS sent (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conversationId}`,
+    });
   }
 
   const formatted = {

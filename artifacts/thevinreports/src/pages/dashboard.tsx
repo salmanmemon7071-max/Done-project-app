@@ -40,8 +40,10 @@ export default function DashboardPage() {
   });
 
   const walletBalance = wallet?.balance ?? 0;
-  const lowBalance = user?.role === "agent" && walletBalance <= 2;
-  const zeroBalance = user?.role === "agent" && walletBalance <= 0;
+  const unlimited = wallet?.unlimited ?? false;
+  const chargeable = user?.role === "agent" || user?.role === "admin";
+  const lowBalance = chargeable && !unlimited && walletBalance <= 2;
+  const zeroBalance = chargeable && !unlimited && walletBalance <= 0;
 
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -57,7 +59,7 @@ export default function DashboardPage() {
             <p className="text-sm font-medium">
               {zeroBalance
                 ? "Your wallet balance is $0. SMS sending is disabled."
-                : `Warning: Your wallet balance is low ($${walletBalance.toFixed(2)}). Please contact Admin.`}
+                : `Warning: Your wallet balance is low ($${walletBalance.toFixed(2)}). Please contact ${user?.role === "admin" ? "Super Admin" : "Admin"}.`}
             </p>
           </div>
         )}
@@ -76,7 +78,7 @@ export default function DashboardPage() {
             <StatCard title="Contacts" value={stats.totalContacts ?? 0} icon={Users} />
             <StatCard title="Assigned Numbers" value={stats.assignedNumbers ?? 0} icon={Phone} />
             {(user?.role === "agent" || isManager(user?.role)) && (
-              <StatCard title="My Wallet" value={`$${walletBalance.toFixed(2)}`} icon={Wallet} />
+              <StatCard title="My Wallet" value={unlimited ? "Unlimited" : `$${walletBalance.toFixed(2)}`} icon={Wallet} />
             )}
           </div>
         ) : null}

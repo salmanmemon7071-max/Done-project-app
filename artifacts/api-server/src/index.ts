@@ -25,7 +25,7 @@ async function seedAdminIfNeeded() {
     }).returning();
     const walletExists = await db.select().from(walletsTable).where(eq(walletsTable.userId, admin.id)).limit(1);
     if (!walletExists.length) {
-      await db.insert(walletsTable).values({ userId: admin.id, balance: "500" });
+      await db.insert(walletsTable).values({ userId: admin.id, balance: "0" });
     }
     logger.info("Default super admin created: username=admin, password=admin123");
   }

@@ -10,6 +10,7 @@ export interface Wallet {
   id: number;
   userId: number;
   balance: number;
+  unlimited: boolean;
   totalSmsUsage?: number;
   totalVoipMinutes?: number;
   totalSpent?: number;
