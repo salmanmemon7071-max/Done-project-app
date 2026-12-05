@@ -9,7 +9,7 @@ import { isSuperAdmin } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -107,7 +107,7 @@ export default function WalletActionDialog({
   }
 
   return (
-    <>
+    <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>
           {canMint ? "My Wallet" : superAdmin ? `Manage ${targetName}` : `Fund ${targetName}`}
@@ -173,6 +173,6 @@ export default function WalletActionDialog({
         )}
       </div>
       <DialogFooter><Button variant="ghost" onClick={onClose}>Close</Button></DialogFooter>
-    </>
+    </DialogContent>
   );
 }
