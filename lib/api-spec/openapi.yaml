@@ -1146,6 +1146,12 @@ paths:
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadClaimInput"
       responses:
         "200":
           description: Claimed lead
@@ -1884,6 +1890,13 @@ components:
           type: ["integer", "null"]
         lead:
           $ref: "#/components/schemas/Lead"
+
+    LeadClaimInput:
+      type: object
+      properties:
+        createContact:
+          type: boolean
+          description: Set false when claiming from the standalone Leads app.
 
     LeadScraperConfig:
       type: object

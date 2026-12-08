@@ -475,6 +475,11 @@ export interface LeadClaimResponse {
   lead: Lead;
 }
 
+export interface LeadClaimInput {
+  /** Set false when claiming from the standalone Leads app. */
+  createContact?: boolean;
+}
+
 export interface LeadScraperConfig {
   url: string;
   pages: number;

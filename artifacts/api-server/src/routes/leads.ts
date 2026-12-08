@@ -134,6 +134,8 @@ router.post("/leads/:id/claim", requireAuth, async (req: AuthRequest, res) => {
     return;
   }
 
+  const createContact = req.body?.createContact !== false;
+
   const result = await db.transaction(async (tx) => {
     // Conditional UPDATE is the lock: only one agent can change an available
     // lead to claimed, even if two agents click at exactly the same time.
@@ -156,29 +158,33 @@ router.post("/leads/:id/claim", requireAuth, async (req: AuthRequest, res) => {
       return { kind: "unavailable" as const };
     }
 
-    const ownerCondition = contactOwnerCondition(actor.id);
-    let [contact] = await tx.select().from(contactsTable).where(and(
-      eq(contactsTable.phone, claimed.phone),
-      ownerCondition,
-    )).limit(1);
+    let contactId: number | null = null;
+    if (createContact) {
+      const ownerCondition = contactOwnerCondition(actor.id);
+      let [contact] = await tx.select().from(contactsTable).where(and(
+        eq(contactsTable.phone, claimed.phone),
+        ownerCondition,
+      )).limit(1);
 
-    if (!contact) {
-      [contact] = await tx.insert(contactsTable).values({
-        name: claimed.carName,
-        phone: claimed.phone,
-        ownerAgentId: actor.id,
-      }).returning();
-    } else if (!contact.name) {
-      [contact] = await tx.update(contactsTable).set({ name: claimed.carName })
-        .where(eq(contactsTable.id, contact.id)).returning();
+      if (!contact) {
+        [contact] = await tx.insert(contactsTable).values({
+          name: claimed.carName,
+          phone: claimed.phone,
+          ownerAgentId: actor.id,
+        }).returning();
+      } else if (!contact.name) {
+        [contact] = await tx.update(contactsTable).set({ name: claimed.carName })
+          .where(eq(contactsTable.id, contact.id)).returning();
+      }
+      contactId = contact.id;
     }
 
     const [updated] = await tx.update(leadsTable).set({
-      contactId: contact.id,
+      contactId,
       updatedAt: new Date(),
     }).where(eq(leadsTable.id, claimed.id)).returning();
 
-    return { kind: "claimed" as const, lead: updated, contactId: contact.id };
+    return { kind: "claimed" as const, lead: updated, contactId };
   });
 
   if (result.kind === "unavailable") {

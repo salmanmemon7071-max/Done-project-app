@@ -37,6 +37,7 @@ import type {
   DashboardStats,
   HealthStatus,
   Lead,
+  LeadClaimInput,
   LeadClaimResponse,
   LeadScrapeResult,
   LeadScrapeRun,
@@ -4320,14 +4321,15 @@ export const getClaimLeadUrl = (id: number,) => {
 /**
  * @summary Claim an available lead for the current agent
  */
-export const claimLead = async (id: number, options?: RequestInit): Promise<LeadClaimResponse> => {
+export const claimLead = async (id: number,
+    leadClaimInput?: LeadClaimInput, options?: RequestInit): Promise<LeadClaimResponse> => {
 
   return customFetch<LeadClaimResponse>(getClaimLeadUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(leadClaimInput)
   }
 );}
 
@@ -4335,8 +4337,8 @@ export const claimLead = async (id: number, options?: RequestInit): Promise<Lead
 
 
 export const getClaimLeadMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number;data?: BodyType<LeadClaimInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number;data?: BodyType<LeadClaimInput>}, TContext> => {
 
 const mutationKey = ['claimLead'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -4348,10 +4350,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof claimLead>>, {id: number}> = (props) => {
-          const {id} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof claimLead>>, {id: number;data?: BodyType<LeadClaimInput>}> = (props) => {
+          const {id,data} = props ?? {};
 
-          return  claimLead(id,requestOptions)
+          return  claimLead(id,data,requestOptions)
         }
 
 
@@ -4362,18 +4364,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ClaimLeadMutationResult = NonNullable<Awaited<ReturnType<typeof claimLead>>>
-
+    export type ClaimLeadMutationBody = BodyType<LeadClaimInput> | undefined
     export type ClaimLeadMutationError = ErrorType<void>
 
     /**
  * @summary Claim an available lead for the current agent
  */
 export const useClaimLead = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof claimLead>>, TError,{id: number;data?: BodyType<LeadClaimInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof claimLead>>,
         TError,
-        {id: number},
+        {id: number;data?: BodyType<LeadClaimInput>},
         TContext
       > => {
       return useMutation(getClaimLeadMutationOptions(options));
