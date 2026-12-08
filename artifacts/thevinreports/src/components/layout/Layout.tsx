@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
   MessageSquare, Users, Phone, Wallet, FileText, Settings,
-  Shield, ArrowLeftRight, BarChart2, LogOut, Sun, Moon, Menu, X, Contact2, Car
+  Shield, ArrowLeftRight, BarChart2, LogOut, Sun, Moon, Menu, X, Contact2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,6 @@ import { isTenantAdmin, roleLabel } from "@/lib/roles";
 
 const navItems = [
   { href: "/dashboard", icon: BarChart2, label: "Dashboard", roles: ["super_admin", "admin", "agent"] },
-  { href: "/leads", icon: Car, label: "Leads", roles: ["super_admin", "admin", "agent"] },
   { href: "/conversations", icon: MessageSquare, label: "Conversations", roles: ["super_admin", "admin", "agent"] },
   { href: "/contacts", icon: Contact2, label: "Contacts", roles: ["super_admin", "admin", "agent"] },
   { href: "/transfers", icon: ArrowLeftRight, label: "Transfers", roles: ["super_admin", "admin", "agent"] },

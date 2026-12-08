@@ -43,13 +43,6 @@
       "when": 1796413720970,
       "tag": "0005_rich_photon",
       "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1796751466843,
-      "tag": "0006_cheerful_preak",
-      "breakpoints": true
     }
   ]
 }
