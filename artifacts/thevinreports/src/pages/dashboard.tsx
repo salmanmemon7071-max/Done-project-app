@@ -1,8 +1,8 @@
-import { useGetDashboardStats, useGetAgentStats, useGetWallet, getGetWalletQueryKey } from "@workspace/api-client-react";
+import { useGetDashboardStats, useGetAgentStats, useGetWallet, getGetWalletQueryKey, useGetLeadStats } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { MessageSquare, Users, Phone, Wallet, ArrowUp, ArrowDown, AlertTriangle } from "lucide-react";
+import { MessageSquare, Users, Phone, Wallet, ArrowUp, ArrowDown, AlertTriangle, Car } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isManager } from "@/lib/roles";
 
@@ -34,6 +34,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats();
   const { data: agentStats, isLoading: agentLoading } = useGetAgentStats();
+  const { data: leadStats } = useGetLeadStats();
   const userId = user?.id ?? 0;
   const { data: wallet } = useGetWallet(userId, {
     query: { enabled: !!user, queryKey: getGetWalletQueryKey(userId) },
@@ -76,6 +77,12 @@ export default function DashboardPage() {
             <StatCard title="Unread" value={stats.unreadConversations ?? 0} icon={MessageSquare} />
             <StatCard title="Agents" value={stats.totalAgents ?? 0} icon={Users} />
             <StatCard title="Contacts" value={stats.totalContacts ?? 0} icon={Users} />
+            <StatCard title="Available Leads" value={leadStats?.available ?? 0} icon={Car} />
+            <StatCard
+              title={user?.role === "agent" ? "My Leads" : user?.role === "admin" ? "Team Leads" : "Claimed Leads"}
+              value={leadStats?.claimed ?? 0}
+              icon={Car}
+            />
             <StatCard title="Assigned Numbers" value={stats.assignedNumbers ?? 0} icon={Phone} />
             {(user?.role === "agent" || isManager(user?.role)) && (
               <StatCard title="My Wallet" value={unlimited ? "Unlimited" : `$${walletBalance.toFixed(2)}`} icon={Wallet} />

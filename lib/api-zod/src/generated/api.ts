@@ -1192,6 +1192,177 @@ export const SaveBillingModeResponse = zod.object({
 
 
 /**
+ * @summary List available or claimed leads
+ */
+export const ListLeadsQueryParams = zod.object({
+  "view": zod.enum(['available', 'claimed', 'all']).optional(),
+  "search": zod.coerce.string().optional()
+})
+
+export const ListLeadsResponseItem = zod.object({
+  "id": zod.number(),
+  "source": zod.string(),
+  "externalId": zod.string(),
+  "sourceUrl": zod.string(),
+  "phone": zod.string(),
+  "carName": zod.string(),
+  "price": zod.number().nullish(),
+  "priceFormatted": zod.string().nullish(),
+  "location": zod.string().nullish(),
+  "imageUrl": zod.string().nullish(),
+  "sellerType": zod.string().nullish(),
+  "status": zod.enum(['available', 'claimed']),
+  "claimedByAgentId": zod.number().nullish(),
+  "claimedByAgent": zod.object({
+  "id": zod.number().optional(),
+  "username": zod.string().optional(),
+  "name": zod.string().nullish()
+}).nullish(),
+  "claimedAt": zod.string().nullish(),
+  "contactId": zod.number().nullish(),
+  "createdAt": zod.string()
+})
+export const ListLeadsResponse = zod.array(ListLeadsResponseItem)
+
+
+/**
+ * @summary Lead counts for the current user
+ */
+export const GetLeadStatsResponse = zod.object({
+  "available": zod.number(),
+  "claimed": zod.number()
+})
+
+
+/**
+ * @summary Claim an available lead for the current agent
+ */
+export const ClaimLeadParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ClaimLeadResponse = zod.object({
+  "alreadyClaimed": zod.boolean(),
+  "contactId": zod.number().nullable(),
+  "lead": zod.object({
+  "id": zod.number(),
+  "source": zod.string(),
+  "externalId": zod.string(),
+  "sourceUrl": zod.string(),
+  "phone": zod.string(),
+  "carName": zod.string(),
+  "price": zod.number().nullish(),
+  "priceFormatted": zod.string().nullish(),
+  "location": zod.string().nullish(),
+  "imageUrl": zod.string().nullish(),
+  "sellerType": zod.string().nullish(),
+  "status": zod.enum(['available', 'claimed']),
+  "claimedByAgentId": zod.number().nullish(),
+  "claimedByAgent": zod.object({
+  "id": zod.number().optional(),
+  "username": zod.string().optional(),
+  "name": zod.string().nullish()
+}).nullish(),
+  "claimedAt": zod.string().nullish(),
+  "contactId": zod.number().nullish(),
+  "createdAt": zod.string()
+})
+})
+
+
+/**
+ * @summary Get AutoTrader scraper settings (Super Admin only)
+ */
+export const GetLeadScraperSettingsResponse = zod.object({
+  "url": zod.string(),
+  "pages": zod.number(),
+  "enabled": zod.boolean()
+}).and(zod.object({
+  "totals": zod.object({
+  "total": zod.number(),
+  "available": zod.number(),
+  "claimed": zod.number()
+}),
+  "lastRun": zod.union([zod.object({
+  "id": zod.number(),
+  "status": zod.enum(['running', 'success', 'failed']),
+  "triggeredBy": zod.string(),
+  "pages": zod.number(),
+  "listingsFound": zod.number(),
+  "withPhone": zod.number(),
+  "inserted": zod.number(),
+  "duplicates": zod.number(),
+  "skippedNoPhone": zod.number(),
+  "error": zod.string().nullish(),
+  "startedAt": zod.string(),
+  "finishedAt": zod.string().nullish()
+}),zod.null()])
+}))
+
+
+/**
+ * @summary Save AutoTrader scraper settings (Super Admin only)
+ */
+export const SaveLeadScraperSettingsBody = zod.object({
+  "url": zod.string().optional(),
+  "pages": zod.number().optional(),
+  "enabled": zod.boolean().optional()
+})
+
+export const SaveLeadScraperSettingsResponse = zod.object({
+  "url": zod.string(),
+  "pages": zod.number(),
+  "enabled": zod.boolean()
+})
+
+
+/**
+ * @summary Run the AutoTrader scraper now (Super Admin only)
+ */
+export const RunLeadScraperResponse = zod.object({
+  "runId": zod.number(),
+  "status": zod.enum(['success', 'failed']),
+  "pages": zod.number(),
+  "listingsFound": zod.number(),
+  "withPhone": zod.number(),
+  "inserted": zod.number(),
+  "duplicates": zod.number(),
+  "skippedNoPhone": zod.number(),
+  "error": zod.string().nullish()
+})
+
+
+/**
+ * @summary Recent AutoTrader scraper runs (Super Admin only)
+ */
+export const ListLeadScrapeRunsResponseItem = zod.object({
+  "id": zod.number(),
+  "status": zod.enum(['running', 'success', 'failed']),
+  "triggeredBy": zod.string(),
+  "pages": zod.number(),
+  "listingsFound": zod.number(),
+  "withPhone": zod.number(),
+  "inserted": zod.number(),
+  "duplicates": zod.number(),
+  "skippedNoPhone": zod.number(),
+  "error": zod.string().nullish(),
+  "startedAt": zod.string(),
+  "finishedAt": zod.string().nullish()
+})
+export const ListLeadScrapeRunsResponse = zod.array(ListLeadScrapeRunsResponseItem)
+
+
+/**
+ * @summary Delete a lead (Super Admin only)
+ */
+export const DeleteLeadParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteLeadResponse = zod.void()
+
+
+/**
  * @summary Export contacts as CSV
  */
 export const ExportContactsResponse = zod.unknown()

@@ -416,6 +416,135 @@ export interface BillingModeInput {
   mode: BillingModeInputMode;
 }
 
+export type LeadStatus = typeof LeadStatus[keyof typeof LeadStatus];
+
+
+export const LeadStatus = {
+  available: 'available',
+  claimed: 'claimed',
+} as const;
+
+/**
+ * @nullable
+ */
+export type LeadClaimedByAgent = {
+  id?: number;
+  username?: string;
+  /** @nullable */
+  name?: string | null;
+} | null;
+
+export interface Lead {
+  id: number;
+  source: string;
+  externalId: string;
+  sourceUrl: string;
+  phone: string;
+  carName: string;
+  /** @nullable */
+  price?: number | null;
+  /** @nullable */
+  priceFormatted?: string | null;
+  /** @nullable */
+  location?: string | null;
+  /** @nullable */
+  imageUrl?: string | null;
+  /** @nullable */
+  sellerType?: string | null;
+  status: LeadStatus;
+  /** @nullable */
+  claimedByAgentId?: number | null;
+  /** @nullable */
+  claimedByAgent?: LeadClaimedByAgent;
+  /** @nullable */
+  claimedAt?: string | null;
+  /** @nullable */
+  contactId?: number | null;
+  createdAt: string;
+}
+
+export interface LeadStats {
+  available: number;
+  claimed: number;
+}
+
+export interface LeadClaimResponse {
+  alreadyClaimed: boolean;
+  /** @nullable */
+  contactId: number | null;
+  lead: Lead;
+}
+
+export interface LeadScraperConfig {
+  url: string;
+  pages: number;
+  enabled: boolean;
+}
+
+export interface LeadScraperInput {
+  url?: string;
+  pages?: number;
+  enabled?: boolean;
+}
+
+export type LeadScrapeRunStatus = typeof LeadScrapeRunStatus[keyof typeof LeadScrapeRunStatus];
+
+
+export const LeadScrapeRunStatus = {
+  running: 'running',
+  success: 'success',
+  failed: 'failed',
+} as const;
+
+export interface LeadScrapeRun {
+  id: number;
+  status: LeadScrapeRunStatus;
+  triggeredBy: string;
+  pages: number;
+  listingsFound: number;
+  withPhone: number;
+  inserted: number;
+  duplicates: number;
+  skippedNoPhone: number;
+  /** @nullable */
+  error?: string | null;
+  startedAt: string;
+  /** @nullable */
+  finishedAt?: string | null;
+}
+
+export type LeadScraperSettingsTotals = {
+  total: number;
+  available: number;
+  claimed: number;
+};
+
+export type LeadScraperSettings = LeadScraperConfig & ({
+  totals: LeadScraperSettingsTotals;
+  lastRun: LeadScrapeRun | null;
+});
+
+export type LeadScrapeResultStatus = typeof LeadScrapeResultStatus[keyof typeof LeadScrapeResultStatus];
+
+
+export const LeadScrapeResultStatus = {
+  success: 'success',
+  failed: 'failed',
+} as const;
+
+export interface LeadScrapeResult {
+  runId: number;
+  status: LeadScrapeResultStatus;
+  pages: number;
+  listingsFound: number;
+  withPhone: number;
+  inserted: number;
+  duplicates: number;
+  skippedNoPhone: number;
+  /** @nullable */
+  error?: string | null;
+}
+
 export type TelnyxWebhookPayloadData = { [key: string]: unknown };
 
 export interface TelnyxWebhookPayload {
@@ -465,4 +594,18 @@ action?: string;
 limit?: number;
 offset?: number;
 };
+
+export type ListLeadsParams = {
+view?: ListLeadsView;
+search?: string;
+};
+
+export type ListLeadsView = typeof ListLeadsView[keyof typeof ListLeadsView];
+
+
+export const ListLeadsView = {
+  available: 'available',
+  claimed: 'claimed',
+  all: 'all',
+} as const;
 

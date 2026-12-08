@@ -17,6 +17,7 @@ import LogsPage from "@/pages/logs";
 import SettingsPage from "@/pages/settings";
 import BlockedPage from "@/pages/blocked";
 import TransfersPage from "@/pages/transfers";
+import LeadsPage from "@/pages/leads";
 import { isManager, isSuperAdmin } from "@/lib/roles";
 
 const queryClient = new QueryClient({
