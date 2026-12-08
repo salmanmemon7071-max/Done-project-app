@@ -1241,10 +1241,6 @@ export const ClaimLeadParams = zod.object({
   "id": zod.coerce.number()
 })
 
-export const ClaimLeadBody = zod.object({
-  "createContact": zod.boolean().optional().describe('Set false when claiming from the standalone Leads app.')
-})
-
 export const ClaimLeadResponse = zod.object({
   "alreadyClaimed": zod.boolean(),
   "contactId": zod.number().nullable(),

@@ -82821,9 +82821,6 @@ var GetLeadStatsResponse = objectType({
 var ClaimLeadParams = objectType({
   "id": coerce.number()
 });
-var ClaimLeadBody = objectType({
-  "createContact": booleanType().optional().describe("Set false when claiming from the standalone Leads app.")
-});
 var ClaimLeadResponse = objectType({
   "alreadyClaimed": booleanType(),
   "contactId": numberType().nullable(),
@@ -86736,7 +86733,6 @@ router19.post("/leads/:id/claim", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid lead id" });
     return;
   }
-  const createContact = req.body?.createContact !== false;
   const result = await db.transaction(async (tx) => {
     const [claimed] = await tx.update(leadsTable).set({
       status: "claimed",
@@ -86754,29 +86750,25 @@ router19.post("/leads/:id/claim", requireAuth, async (req, res) => {
       }
       return { kind: "unavailable" };
     }
-    let contactId = null;
-    if (createContact) {
-      const ownerCondition = contactOwnerCondition(actor.id);
-      let [contact] = await tx.select().from(contactsTable).where(and(
-        eq(contactsTable.phone, claimed.phone),
-        ownerCondition
-      )).limit(1);
-      if (!contact) {
-        [contact] = await tx.insert(contactsTable).values({
-          name: claimed.carName,
-          phone: claimed.phone,
-          ownerAgentId: actor.id
-        }).returning();
-      } else if (!contact.name) {
-        [contact] = await tx.update(contactsTable).set({ name: claimed.carName }).where(eq(contactsTable.id, contact.id)).returning();
-      }
-      contactId = contact.id;
+    const ownerCondition = contactOwnerCondition(actor.id);
+    let [contact] = await tx.select().from(contactsTable).where(and(
+      eq(contactsTable.phone, claimed.phone),
+      ownerCondition
+    )).limit(1);
+    if (!contact) {
+      [contact] = await tx.insert(contactsTable).values({
+        name: claimed.carName,
+        phone: claimed.phone,
+        ownerAgentId: actor.id
+      }).returning();
+    } else if (!contact.name) {
+      [contact] = await tx.update(contactsTable).set({ name: claimed.carName }).where(eq(contactsTable.id, contact.id)).returning();
     }
     const [updated] = await tx.update(leadsTable).set({
-      contactId,
+      contactId: contact.id,
       updatedAt: /* @__PURE__ */ new Date()
     }).where(eq(leadsTable.id, claimed.id)).returning();
-    return { kind: "claimed", lead: updated, contactId };
+    return { kind: "claimed", lead: updated, contactId: contact.id };
   });
   if (result.kind === "unavailable") {
     res.status(409).json({ error: "This lead has already been claimed by another agent" });

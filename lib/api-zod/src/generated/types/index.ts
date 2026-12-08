@@ -26,7 +26,6 @@ export * from './dashboardStats';
 export * from './healthStatus';
 export * from './lead';
 export * from './leadClaimedByAgent';
-export * from './leadClaimInput';
 export * from './leadClaimResponse';
 export * from './leadScraperConfig';
 export * from './leadScrapeResult';
