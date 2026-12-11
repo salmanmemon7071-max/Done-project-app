@@ -101,7 +101,7 @@ function UserWalletCard({ userId, name, onFund }: { userId: number; name: string
         <span>SMS usage: ${wallet?.totalSmsUsage?.toFixed(2) ?? "0.00"}</span>
       </div>
       <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={onFund}>
-        <Send className="w-3.5 h-3.5" /> Transfer Funds
+        <Send className="w-3.5 h-3.5" /> Transfer / Deduct
       </Button>
     </div>
   );
@@ -130,7 +130,7 @@ export default function WalletsPage() {
             {superAdmin
               ? "Your wallet is unlimited. Fund admins any amount; admins then fund their own agents."
               : tenantAdmin
-                ? "Transfer your wallet balance to your agents."
+                ? "Transfer funds to your agents or deduct them back into your wallet."
                 : "Your balance and received funds."}
           </p>
         </div>

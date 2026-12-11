@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   useListContacts, useCreateContact, useUpdateContact, useDeleteContact,
-  useCreateConversation, getListContactsQueryKey, getListConversationsQueryKey,
+  getListContactsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -39,7 +39,6 @@ export default function ContactsPage() {
   const createContact = useCreateContact();
   const updateContact = useUpdateContact();
   const deleteContact = useDeleteContact();
-  const createConversation = useCreateConversation();
 
   function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : "Something went wrong";
@@ -92,16 +91,9 @@ export default function ContactsPage() {
   }
 
   function handleChat(contactPhone: string) {
-    createConversation.mutate(
-      { data: { contactPhone } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-          setLocation("/conversations");
-        },
-        onError: (error) => toast({ title: "Could not open conversation", description: errorMessage(error), variant: "destructive" }),
-      },
-    );
+    // Open the chat as a draft. The conversation is only persisted when the
+    // first SMS is sent, so merely opening a contact never creates a blank chat.
+    setLocation(`/conversations?phone=${encodeURIComponent(contactPhone)}`);
   }
 
   const items = contacts as ContactItem[] | undefined;

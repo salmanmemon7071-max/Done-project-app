@@ -1259,12 +1259,12 @@ var require_http_errors = __commonJS({
       if (typeof status !== "number" || !statuses.message[status] && (status < 400 || status >= 600)) {
         status = 500;
       }
-      var HttpError = createError[status] || createError[codeClass(status)];
+      var HttpError2 = createError[status] || createError[codeClass(status)];
       if (!err) {
-        err = HttpError ? new HttpError(msg) : new Error(msg || statuses.message[status]);
+        err = HttpError2 ? new HttpError2(msg) : new Error(msg || statuses.message[status]);
         Error.captureStackTrace(err, createError);
       }
-      if (!HttpError || !(err instanceof HttpError) || err.status !== status) {
+      if (!HttpError2 || !(err instanceof HttpError2) || err.status !== status) {
         err.expose = status < 500;
         err.status = err.statusCode = status;
       }
@@ -1276,13 +1276,13 @@ var require_http_errors = __commonJS({
       return err;
     }
     function createHttpErrorConstructor() {
-      function HttpError() {
+      function HttpError2() {
         throw new TypeError("cannot construct abstract class");
       }
-      inherits(HttpError, Error);
-      return HttpError;
+      inherits(HttpError2, Error);
+      return HttpError2;
     }
-    function createClientErrorConstructor(HttpError, name, code) {
+    function createClientErrorConstructor(HttpError2, name, code) {
       var className = toClassName(name);
       function ClientError(message) {
         var msg = message != null ? message : statuses.message[code];
@@ -1303,25 +1303,25 @@ var require_http_errors = __commonJS({
         });
         return err;
       }
-      inherits(ClientError, HttpError);
+      inherits(ClientError, HttpError2);
       nameFunc(ClientError, className);
       ClientError.prototype.status = code;
       ClientError.prototype.statusCode = code;
       ClientError.prototype.expose = true;
       return ClientError;
     }
-    function createIsHttpErrorFunction(HttpError) {
+    function createIsHttpErrorFunction(HttpError2) {
       return function isHttpError(val) {
         if (!val || typeof val !== "object") {
           return false;
         }
-        if (val instanceof HttpError) {
+        if (val instanceof HttpError2) {
           return true;
         }
         return val instanceof Error && typeof val.expose === "boolean" && typeof val.statusCode === "number" && val.status === val.statusCode;
       };
     }
-    function createServerErrorConstructor(HttpError, name, code) {
+    function createServerErrorConstructor(HttpError2, name, code) {
       var className = toClassName(name);
       function ServerError(message) {
         var msg = message != null ? message : statuses.message[code];
@@ -1342,7 +1342,7 @@ var require_http_errors = __commonJS({
         });
         return err;
       }
-      inherits(ServerError, HttpError);
+      inherits(ServerError, HttpError2);
       nameFunc(ServerError, className);
       ServerError.prototype.status = code;
       ServerError.prototype.statusCode = code;
@@ -1356,16 +1356,16 @@ var require_http_errors = __commonJS({
         Object.defineProperty(func, "name", desc2);
       }
     }
-    function populateConstructorExports(exports2, codes, HttpError) {
+    function populateConstructorExports(exports2, codes, HttpError2) {
       codes.forEach(function forEachCode(code) {
         var CodeError;
         var name = toIdentifier(statuses.message[code]);
         switch (codeClass(code)) {
           case 400:
-            CodeError = createClientErrorConstructor(HttpError, name, code);
+            CodeError = createClientErrorConstructor(HttpError2, name, code);
             break;
           case 500:
-            CodeError = createServerErrorConstructor(HttpError, name, code);
+            CodeError = createServerErrorConstructor(HttpError2, name, code);
             break;
         }
         if (CodeError) {
@@ -77459,26 +77459,36 @@ var usersTable = pgTable("users", {
   name: text("name"),
   email: text("email"),
   role: text("role").notNull().default("agent"),
-  // admin | agent
+  // super_admin | admin | agent
+  parentAdminId: integer("parent_admin_id"),
   status: text("status").notNull().default("active"),
   // active | disabled
   isOnline: boolean("is_online").notNull().default(false),
   lastSeen: timestamp("last_seen"),
   tokenVersion: integer("token_version").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow()
-});
+}, (t) => [
+  index("users_parent_admin_idx").on(t.parentAdminId)
+]);
 var insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });
 
 // lib/db/src/schema/contacts.ts
 var contactsTable = pgTable("contacts", {
   id: serial("id").primaryKey(),
   name: text("name"),
-  phone: text("phone").notNull().unique(),
+  phone: text("phone").notNull(),
   email: text("email"),
   isBlocked: boolean("is_blocked").notNull().default(false),
   ownerAgentId: integer("owner_agent_id"),
   createdAt: timestamp("created_at").notNull().defaultNow()
-});
+}, (t) => ({
+  // Each agent can have their own contact record (and name) for the same phone.
+  ownerPhoneUnique: uniqueIndex("contacts_owner_phone_unique").on(t.ownerAgentId, t.phone),
+  // Keep unassigned contacts unique by phone as well.
+  unassignedPhoneUnique: uniqueIndex("contacts_unassigned_phone_unique").on(t.phone).where(sql`${t.ownerAgentId} is null`),
+  phoneIdx: index("contacts_phone_idx").on(t.phone),
+  ownerIdx: index("contacts_owner_idx").on(t.ownerAgentId)
+}));
 var insertContactSchema = createInsertSchema(contactsTable).omit({ id: true, createdAt: true });
 
 // lib/db/src/schema/conversations.ts
@@ -77496,7 +77506,8 @@ var conversationsTable = pgTable("conversations", {
   isBlocked: boolean("is_blocked").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow()
 }, (t) => ({
-  contactFromUnique: uniqueIndex("conversations_contact_from_unique").on(t.contactPhone, t.fromNumber),
+  agentContactUnique: uniqueIndex("conversations_agent_contact_unique").on(t.assignedAgentId, t.contactPhone).where(sql`${t.assignedAgentId} is not null`),
+  unassignedContactFromUnique: uniqueIndex("conversations_unassigned_contact_from_unique").on(t.contactPhone, t.fromNumber).where(sql`${t.assignedAgentId} is null`),
   listOrderIdx: index("conversations_list_order_idx").on(t.isRead, t.lastMessageAt),
   fromNumberIdx: index("conversations_from_number_idx").on(t.fromNumber),
   lastMessageAtIdx: index("conversations_last_message_at_idx").on(t.lastMessageAt)
@@ -77538,9 +77549,12 @@ var insertNoteSchema = createInsertSchema(notesTable).omit({ id: true, createdAt
 var phonesTable = pgTable("phones", {
   id: serial("id").primaryKey(),
   number: text("number").notNull().unique(),
+  ownerAdminId: integer("owner_admin_id"),
   assignedAgentId: integer("assigned_agent_id"),
   createdAt: timestamp("created_at").notNull().defaultNow()
-});
+}, (t) => [
+  index("phones_owner_admin_idx").on(t.ownerAdminId)
+]);
 var insertPhoneSchema = createInsertSchema(phonesTable).omit({ id: true, createdAt: true });
 
 // lib/db/src/schema/wallets.ts
@@ -77654,18 +77668,36 @@ async function deleteOldConversations() {
   const staleWhere = sql.raw(
     `coalesce(last_message_at, created_at) < now() - interval '${MAX_AGE_HOURS} hours'`
   );
+  const blankWhere = sql.raw(
+    `created_at < now() - interval '1 hour'
+     and not exists (
+       select 1 from messages where messages.conversation_id = conversations.id
+     )`
+  );
   const deleted = await db.transaction(async (tx) => {
     await tx.execute(sql`
       delete from messages
       where conversation_id in (select id from conversations where ${staleWhere})
     `);
-    const res = await tx.execute(sql`
+    const stale = await tx.execute(sql`
       delete from conversations where ${staleWhere} returning id
     `);
-    return res.rows.length;
+    const blank = await tx.execute(sql`
+      delete from conversations where ${blankWhere} returning id
+    `);
+    return {
+      stale: stale.rows.length,
+      blank: blank.rows.length
+    };
   });
-  if (deleted > 0) logger.info({ deleted }, "Auto-deleted chats inactive for more than 5 days");
-  return deleted;
+  const total = deleted.stale + deleted.blank;
+  if (total > 0) {
+    logger.info(
+      { deleted: total, stale: deleted.stale, blank: deleted.blank },
+      "Auto-deleted inactive chats and blank conversations"
+    );
+  }
+  return total;
 }
 
 // artifacts/api-server/src/routes/cron.ts
@@ -81593,7 +81625,8 @@ var LoginResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81607,7 +81640,8 @@ var GetMeResponse = objectType({
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81630,7 +81664,8 @@ var ListUsersResponseItem = objectType({
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81642,14 +81677,16 @@ var CreateUserBody = objectType({
   "password": stringType(),
   "name": stringType().optional(),
   "email": stringType().optional(),
-  "role": enumType(["admin", "agent"])
+  "role": enumType(["admin", "agent"]),
+  "parentAdminId": numberType().nullish()
 });
 var CreateUserResponse = objectType({
   "id": numberType(),
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81663,7 +81700,8 @@ var GetUserResponse = objectType({
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81682,7 +81720,8 @@ var UpdateUserResponse = objectType({
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81703,7 +81742,8 @@ var UpdateUserStatusResponse = objectType({
   "username": stringType(),
   "name": stringType().nullish(),
   "email": stringType().nullish(),
-  "role": enumType(["admin", "agent"]),
+  "role": enumType(["super_admin", "admin", "agent"]),
+  "parentAdminId": numberType().nullish(),
   "status": enumType(["active", "disabled"]),
   "isOnline": booleanType().optional(),
   "lastSeen": stringType().nullish(),
@@ -81734,7 +81774,8 @@ var ListContactsResponseItem = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81760,7 +81801,8 @@ var CreateContactResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81783,7 +81825,8 @@ var GetContactResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81811,7 +81854,8 @@ var UpdateContactResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81840,7 +81884,8 @@ var ListConversationsResponseItem = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81871,7 +81916,8 @@ var CreateConversationResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81900,7 +81946,8 @@ var GetConversationResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -81999,7 +82046,21 @@ var ListPhonesResponseItem = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
+    "status": enumType(["active", "disabled"]),
+    "isOnline": booleanType().optional(),
+    "lastSeen": stringType().nullish(),
+    "createdAt": stringType()
+  }).optional(),
+  "ownerAdminId": numberType().nullish(),
+  "ownerAdmin": objectType({
+    "id": numberType(),
+    "username": stringType(),
+    "name": stringType().nullish(),
+    "email": stringType().nullish(),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -82020,7 +82081,21 @@ var AddPhoneResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
+    "status": enumType(["active", "disabled"]),
+    "isOnline": booleanType().optional(),
+    "lastSeen": stringType().nullish(),
+    "createdAt": stringType()
+  }).optional(),
+  "ownerAdminId": numberType().nullish(),
+  "ownerAdmin": objectType({
+    "id": numberType(),
+    "username": stringType(),
+    "name": stringType().nullish(),
+    "email": stringType().nullish(),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -82036,7 +82111,7 @@ var AssignPhoneParams = objectType({
   "id": coerce.number()
 });
 var AssignPhoneBody = objectType({
-  "agentId": numberType()
+  "agentId": numberType().nullish()
 });
 var AssignPhoneResponse = objectType({
   "id": numberType(),
@@ -82047,7 +82122,58 @@ var AssignPhoneResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
+    "status": enumType(["active", "disabled"]),
+    "isOnline": booleanType().optional(),
+    "lastSeen": stringType().nullish(),
+    "createdAt": stringType()
+  }).optional(),
+  "ownerAdminId": numberType().nullish(),
+  "ownerAdmin": objectType({
+    "id": numberType(),
+    "username": stringType(),
+    "name": stringType().nullish(),
+    "email": stringType().nullish(),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
+    "status": enumType(["active", "disabled"]),
+    "isOnline": booleanType().optional(),
+    "lastSeen": stringType().nullish(),
+    "createdAt": stringType()
+  }).optional(),
+  "createdAt": stringType()
+});
+var AssignPhoneToAdminParams = objectType({
+  "id": coerce.number()
+});
+var AssignPhoneToAdminBody = objectType({
+  "adminId": numberType()
+});
+var AssignPhoneToAdminResponse = objectType({
+  "id": numberType(),
+  "number": stringType(),
+  "assignedAgentId": numberType().nullish(),
+  "assignedAgent": objectType({
+    "id": numberType(),
+    "username": stringType(),
+    "name": stringType().nullish(),
+    "email": stringType().nullish(),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
+    "status": enumType(["active", "disabled"]),
+    "isOnline": booleanType().optional(),
+    "lastSeen": stringType().nullish(),
+    "createdAt": stringType()
+  }).optional(),
+  "ownerAdminId": numberType().nullish(),
+  "ownerAdmin": objectType({
+    "id": numberType(),
+    "username": stringType(),
+    "name": stringType().nullish(),
+    "email": stringType().nullish(),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -82066,6 +82192,7 @@ var GetWalletResponse = objectType({
   "id": numberType(),
   "userId": numberType(),
   "balance": numberType(),
+  "unlimited": booleanType(),
   "totalSmsUsage": numberType().optional(),
   "totalVoipMinutes": numberType().optional(),
   "totalSpent": numberType().optional(),
@@ -82082,6 +82209,7 @@ var RechargeWalletResponse = objectType({
   "id": numberType(),
   "userId": numberType(),
   "balance": numberType(),
+  "unlimited": booleanType(),
   "totalSmsUsage": numberType().optional(),
   "totalVoipMinutes": numberType().optional(),
   "totalSpent": numberType().optional(),
@@ -82098,10 +82226,40 @@ var DeductWalletResponse = objectType({
   "id": numberType(),
   "userId": numberType(),
   "balance": numberType(),
+  "unlimited": booleanType(),
   "totalSmsUsage": numberType().optional(),
   "totalVoipMinutes": numberType().optional(),
   "totalSpent": numberType().optional(),
   "createdAt": stringType()
+});
+var TransferWalletParams = objectType({
+  "userId": coerce.number()
+});
+var TransferWalletBody = objectType({
+  "amount": numberType(),
+  "note": stringType().optional()
+});
+var TransferWalletResponse = objectType({
+  "from": objectType({
+    "id": numberType(),
+    "userId": numberType(),
+    "balance": numberType(),
+    "unlimited": booleanType(),
+    "totalSmsUsage": numberType().optional(),
+    "totalVoipMinutes": numberType().optional(),
+    "totalSpent": numberType().optional(),
+    "createdAt": stringType()
+  }),
+  "to": objectType({
+    "id": numberType(),
+    "userId": numberType(),
+    "balance": numberType(),
+    "unlimited": booleanType(),
+    "totalSmsUsage": numberType().optional(),
+    "totalVoipMinutes": numberType().optional(),
+    "totalSpent": numberType().optional(),
+    "createdAt": stringType()
+  })
 });
 var GetWalletTransactionsParams = objectType({
   "userId": coerce.number()
@@ -82109,7 +82267,7 @@ var GetWalletTransactionsParams = objectType({
 var GetWalletTransactionsResponseItem = objectType({
   "id": numberType(),
   "walletId": numberType(),
-  "type": enumType(["recharge", "deduction", "sms_usage", "voip_usage"]),
+  "type": enumType(["recharge", "deduction", "sms_usage", "voip_usage", "transfer_in", "transfer_out"]),
   "amount": numberType(),
   "balanceBefore": numberType(),
   "balanceAfter": numberType(),
@@ -82129,7 +82287,8 @@ var GetOwnershipResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -82151,7 +82310,8 @@ var TransferOwnershipResponse = objectType({
     "username": stringType(),
     "name": stringType().nullish(),
     "email": stringType().nullish(),
-    "role": enumType(["admin", "agent"]),
+    "role": enumType(["super_admin", "admin", "agent"]),
+    "parentAdminId": numberType().nullish(),
     "status": enumType(["active", "disabled"]),
     "isOnline": booleanType().optional(),
     "lastSeen": stringType().nullish(),
@@ -84083,8 +84243,15 @@ async function requireAuth(req, res, next) {
   next();
 }
 function requireAdmin(req, res, next) {
-  if (req.user?.role !== "admin") {
+  if (req.user?.role !== "admin" && req.user?.role !== "super_admin") {
     res.status(403).json({ error: "Admin access required" });
+    return;
+  }
+  next();
+}
+function requireSuperAdmin(req, res, next) {
+  if (req.user?.role !== "super_admin") {
+    res.status(403).json({ error: "Super admin access required" });
     return;
   }
   next();
@@ -84102,23 +84269,107 @@ async function logActivity(userId, action, details) {
 var import_dist = __toESM(require_dist5(), 1);
 var { Server, Namespace, Socket } = import_dist.default;
 
+// artifacts/api-server/src/lib/access.ts
+function isSuperAdmin(user) {
+  return user.role === "super_admin";
+}
+function isTenantAdmin(user) {
+  return user.role === "admin";
+}
+function isManager(user) {
+  return isSuperAdmin(user) || isTenantAdmin(user);
+}
+async function getManagedAgentIds(actor) {
+  if (!isTenantAdmin(actor)) return [];
+  const rows = await db.select({ id: usersTable.id }).from(usersTable).where(and(eq(usersTable.role, "agent"), eq(usersTable.parentAdminId, actor.id)));
+  return rows.map((r) => r.id);
+}
+async function getScopedUserIds(actor) {
+  if (isSuperAdmin(actor)) return null;
+  if (isTenantAdmin(actor)) return [actor.id, ...await getManagedAgentIds(actor)];
+  return [actor.id];
+}
+async function getScopedContactOwnerIds(actor) {
+  if (isSuperAdmin(actor)) return null;
+  if (isTenantAdmin(actor)) return [actor.id, ...await getManagedAgentIds(actor)];
+  return [actor.id];
+}
+async function canAccessUserRecord(actor, target) {
+  if (isSuperAdmin(actor)) return true;
+  if (isTenantAdmin(actor)) {
+    return target.id === actor.id || target.role === "agent" && target.parentAdminId === actor.id;
+  }
+  return target.id === actor.id;
+}
+async function canAccessContactRecord(actor, contact) {
+  if (isSuperAdmin(actor)) return true;
+  if (!isTenantAdmin(actor)) return contact.ownerAgentId === actor.id;
+  if (contact.ownerAgentId === actor.id) return true;
+  if (!contact.ownerAgentId) return false;
+  const [owner] = await db.select({ role: usersTable.role, parentAdminId: usersTable.parentAdminId }).from(usersTable).where(eq(usersTable.id, contact.ownerAgentId)).limit(1);
+  return owner?.role === "agent" && owner.parentAdminId === actor.id;
+}
+async function canAccessPhoneRecord(actor, phone) {
+  if (isSuperAdmin(actor)) return true;
+  if (isTenantAdmin(actor)) return phone.ownerAdminId === actor.id;
+  return phone.assignedAgentId === actor.id;
+}
+async function conversationScope(actor) {
+  if (isSuperAdmin(actor)) return void 0;
+  if (isTenantAdmin(actor)) {
+    const agentIds = await getManagedAgentIds(actor);
+    return inArray(conversationsTable.assignedAgentId, [actor.id, ...agentIds]);
+  }
+  return eq(conversationsTable.assignedAgentId, actor.id);
+}
+async function canAccessConversation(actor, conversation) {
+  const scope = await conversationScope(actor);
+  if (!scope) return true;
+  const [row] = await db.select({ id: conversationsTable.id }).from(conversationsTable).where(and(eq(conversationsTable.id, conversation.id), scope)).limit(1);
+  return !!row;
+}
+
 // artifacts/api-server/src/lib/socket.ts
 var io2 = null;
-async function ownerAgentOf(fromNumber) {
-  if (!fromNumber) return null;
-  const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, fromNumber)).limit(1);
-  return phone?.assignedAgentId ?? null;
+async function notificationUserIds(conversationId, fromNumber) {
+  const ids = /* @__PURE__ */ new Set();
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, conversationId)).limit(1);
+  let phone;
+  if (fromNumber) {
+    [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, fromNumber)).limit(1);
+  }
+  const assignedUserId = conv?.assignedAgentId ?? phone?.assignedAgentId ?? null;
+  if (assignedUserId) ids.add(assignedUserId);
+  if (phone?.ownerAdminId) ids.add(phone.ownerAdminId);
+  const parentId = assignedUserId ?? phone?.assignedAgentId ?? null;
+  if (parentId) {
+    const [assignedUser] = await db.select({
+      role: usersTable.role,
+      parentAdminId: usersTable.parentAdminId
+    }).from(usersTable).where(eq(usersTable.id, parentId)).limit(1);
+    if (assignedUser?.role === "agent" && assignedUser.parentAdminId) {
+      ids.add(assignedUser.parentAdminId);
+    }
+  }
+  return [...ids];
 }
 function disconnectUser(userId) {
   io2?.in(`user:${userId}`).disconnectSockets(true);
 }
+async function emitConversationEvent(event, conversationId, fromNumber, payload) {
+  if (!io2) return;
+  const userIds = await notificationUserIds(conversationId, fromNumber);
+  const rooms = ["super_admins", ...userIds.map((id) => `user:${id}`)];
+  io2.to(rooms).emit(event, payload);
+}
 async function emitNewMessage(conversationId, message, fromNumber) {
   io2?.to(`conversation:${conversationId}`).emit("new_message", message);
   const m = message;
-  const owner = await ownerAgentOf(fromNumber);
-  const payload = { conversationId, direction: m?.direction, messageId: m?.id };
-  const target = owner ? io2?.to(`user:${owner}`).to("admins") : io2?.to("admins");
-  target?.emit("conversation_updated", payload);
+  await emitConversationEvent("conversation_updated", conversationId, fromNumber, {
+    conversationId,
+    direction: m?.direction,
+    messageId: m?.id
+  });
 }
 
 // artifacts/api-server/src/routes/auth.ts
@@ -84151,6 +84402,7 @@ router3.post("/auth/login", async (req, res) => {
       email: user.email,
       role: user.role,
       status: user.status,
+      parentAdminId: user.parentAdminId,
       isOnline: user.isOnline,
       lastSeen: user.lastSeen?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString()
@@ -84175,6 +84427,7 @@ router3.get("/auth/me", requireAuth, async (req, res) => {
     email: user.email,
     role: user.role,
     status: user.status,
+    parentAdminId: user.parentAdminId,
     isOnline: user.isOnline,
     lastSeen: user.lastSeen?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString()
@@ -84214,30 +84467,57 @@ function formatUser(u) {
     role: u.role,
     status: u.status,
     isOnline: u.isOnline,
+    parentAdminId: u.parentAdminId,
     lastSeen: u.lastSeen?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString()
   };
 }
+async function loadUser(id) {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
+  return user;
+}
 router4.get("/users", requireAuth, async (req, res) => {
-  const users = await db.select().from(usersTable);
+  const scopedIds = await getScopedUserIds(req.user);
+  const users = scopedIds === null ? await db.select().from(usersTable) : await db.select().from(usersTable).where(inArray(usersTable.id, scopedIds));
   res.json(users.map(formatUser));
 });
 router4.post("/users", requireAuth, requireAdmin, async (req, res) => {
-  const { username, password, name, email: email3, role } = req.body;
+  const { username, password, name, email: email3, role, parentAdminId } = req.body;
   if (!username || !password || !role) {
     res.status(400).json({ error: "username, password, role required" });
     return;
   }
+  if (role !== "admin" && role !== "agent") {
+    res.status(400).json({ error: "role must be admin or agent" });
+    return;
+  }
+  if (isTenantAdmin(req.user) && role !== "agent") {
+    res.status(403).json({ error: "Admins can only create agents" });
+    return;
+  }
+  let parentId = null;
+  if (isTenantAdmin(req.user)) {
+    parentId = req.user.id;
+  } else if (role === "admin") {
+    parentId = req.user.id;
+  } else if (parentAdminId != null) {
+    const parent = await loadUser(Number(parentAdminId));
+    if (!parent || parent.role !== "admin") {
+      res.status(400).json({ error: "parentAdminId must belong to an admin" });
+      return;
+    }
+    parentId = parent.id;
+  }
   const passwordHash = await bcryptjs_default.hash(password, 10);
-  const [user] = await db.insert(usersTable).values({ username, passwordHash, name, email: email3, role }).returning();
-  await db.insert(walletsTable).values({ userId: user.id, balance: "100" });
-  await logActivity(req.user.id, "create_user", `Created agent ${username}`);
+  const [user] = await db.insert(usersTable).values({ username, passwordHash, name, email: email3, role, parentAdminId: parentId }).returning();
+  await db.insert(walletsTable).values({ userId: user.id, balance: "0" });
+  await logActivity(req.user.id, "create_user", `Created ${role} ${username}`);
   res.status(201).json(formatUser(user));
 });
 router4.get("/users/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
-  if (!user) {
+  const user = await loadUser(id);
+  if (!user || !await canAccessUserRecord(req.user, user)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
@@ -84245,6 +84525,11 @@ router4.get("/users/:id", requireAuth, async (req, res) => {
 });
 router4.patch("/users/:id", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const target = await loadUser(id);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const { name, email: email3, password } = req.body;
   const updates = {};
   if (name !== void 0) updates.name = name;
@@ -84263,12 +84548,34 @@ router4.patch("/users/:id", requireAuth, requireAdmin, async (req, res) => {
 });
 router4.delete("/users/:id", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const target = await loadUser(id);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (target.id === req.user.id) {
+    res.status(400).json({ error: "You cannot delete your own account" });
+    return;
+  }
+  if (isSuperAdmin(target)) {
+    res.status(403).json({ error: "A super admin cannot be deleted" });
+    return;
+  }
   await db.delete(usersTable).where(eq(usersTable.id, id));
   await logActivity(req.user.id, "delete_user", `Deleted user ID ${id}`);
   res.status(204).send();
 });
 router4.patch("/users/:id/status", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const target = await loadUser(id);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (target.id === req.user.id) {
+    res.status(400).json({ error: "You cannot disable your own account" });
+    return;
+  }
   const { status } = req.body;
   const [user] = await db.update(usersTable).set({ status }).where(eq(usersTable.id, id)).returning();
   if (!user) {
@@ -84280,8 +84587,8 @@ router4.patch("/users/:id/status", requireAuth, requireAdmin, async (req, res) =
 });
 router4.get("/users/:id/online-status", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
-  if (!user) {
+  const user = await loadUser(id);
+  if (!user || !await canAccessUserRecord(req.user, user)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
@@ -84291,6 +84598,31 @@ var users_default = router4;
 
 // artifacts/api-server/src/routes/contacts.ts
 var import_express5 = __toESM(require_express2(), 1);
+
+// artifacts/api-server/src/lib/contact-list.ts
+function contactOwnerCondition(ownerAgentId) {
+  return ownerAgentId === null ? isNull(contactsTable.ownerAgentId) : eq(contactsTable.ownerAgentId, ownerAgentId);
+}
+async function findContactForOwner(phone, ownerAgentId) {
+  const [contact] = await db.select().from(contactsTable).where(and(eq(contactsTable.phone, phone), contactOwnerCondition(ownerAgentId))).limit(1);
+  return contact;
+}
+async function findOrCreateContactForOwner(phone, ownerAgentId) {
+  const existing = await findContactForOwner(phone, ownerAgentId);
+  if (existing) return existing;
+  try {
+    const [contact] = await db.insert(contactsTable).values({ phone, ownerAgentId }).returning();
+    return contact;
+  } catch (err) {
+    if (err.code === "23505") {
+      const raced = await findContactForOwner(phone, ownerAgentId);
+      if (raced) return raced;
+    }
+    throw err;
+  }
+}
+
+// artifacts/api-server/src/routes/contacts.ts
 var router5 = (0, import_express5.Router)();
 async function formatContact(c) {
   let ownerAgent = null;
@@ -84309,16 +84641,23 @@ async function formatContact(c) {
     createdAt: c.createdAt.toISOString()
   };
 }
+async function allowedOwnerIds(req) {
+  if (isSuperAdmin(req.user)) return null;
+  if (isTenantAdmin(req.user)) return [req.user.id, ...await getManagedAgentIds(req.user)];
+  return [req.user.id];
+}
 router5.get("/contacts", requireAuth, async (req, res) => {
   const { search } = req.query;
-  let contacts;
-  if (search) {
-    contacts = await db.select().from(contactsTable).where(
-      or(like(contactsTable.name, `%${search}%`), like(contactsTable.phone, `%${search}%`))
-    );
-  } else {
-    contacts = await db.select().from(contactsTable);
+  const conditions = [];
+  const ownerIds = await getScopedContactOwnerIds(req.user);
+  if (ownerIds !== null) {
+    conditions.push(inArray(contactsTable.ownerAgentId, ownerIds));
   }
+  if (search) {
+    const s = `%${search}%`;
+    conditions.push(or(like(contactsTable.name, s), like(contactsTable.phone, s)));
+  }
+  const contacts = await db.select().from(contactsTable).where(conditions.length ? and(...conditions) : void 0);
   res.json(await Promise.all(contacts.map(formatContact)));
 });
 router5.post("/contacts", requireAuth, async (req, res) => {
@@ -84327,13 +84666,43 @@ router5.post("/contacts", requireAuth, async (req, res) => {
     res.status(400).json({ error: "phone required" });
     return;
   }
-  const [contact] = await db.insert(contactsTable).values({ name, phone, email: email3 }).returning();
-  res.status(201).json(await formatContact(contact));
+  let requestedOwner;
+  if (isSuperAdmin(req.user)) {
+    requestedOwner = req.body.ownerAgentId == null ? null : Number(req.body.ownerAgentId);
+  } else if (isTenantAdmin(req.user)) {
+    requestedOwner = req.body.ownerAgentId == null ? req.user.id : Number(req.body.ownerAgentId);
+  } else {
+    requestedOwner = req.user.id;
+  }
+  if (requestedOwner !== null && !Number.isInteger(requestedOwner)) {
+    res.status(400).json({ error: "Invalid ownerAgentId" });
+    return;
+  }
+  const allowed = await allowedOwnerIds(req);
+  if (requestedOwner !== null && allowed !== null && !allowed.includes(requestedOwner)) {
+    res.status(403).json({ error: "You cannot create a contact for that user" });
+    return;
+  }
+  const existing = await db.select({ id: contactsTable.id }).from(contactsTable).where(and(eq(contactsTable.phone, phone), contactOwnerCondition(requestedOwner))).limit(1);
+  if (existing[0]) {
+    res.status(409).json({ error: "This number is already in the selected contact list" });
+    return;
+  }
+  try {
+    const [contact] = await db.insert(contactsTable).values({ name, phone, email: email3, ownerAgentId: requestedOwner }).returning();
+    res.status(201).json(await formatContact(contact));
+  } catch (err) {
+    if (err.code === "23505") {
+      res.status(409).json({ error: "This number is already in the selected contact list" });
+      return;
+    }
+    throw err;
+  }
 });
 router5.get("/contacts/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
-  if (!contact) {
+  if (!contact || !await canAccessContactRecord(req.user, contact)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
@@ -84341,20 +84710,71 @@ router5.get("/contacts/:id", requireAuth, async (req, res) => {
 });
 router5.patch("/contacts/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const { name, phone, email: email3 } = req.body;
+  const [existing] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
+  if (!existing || !await canAccessContactRecord(req.user, existing)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const { name, phone, email: email3, ownerAgentId } = req.body;
   const updates = {};
   if (name !== void 0) updates.name = name;
   if (phone !== void 0) updates.phone = phone;
   if (email3 !== void 0) updates.email = email3;
-  const [contact] = await db.update(contactsTable).set(updates).where(eq(contactsTable.id, id)).returning();
-  if (!contact) {
-    res.status(404).json({ error: "Not found" });
-    return;
+  if (ownerAgentId !== void 0) {
+    if (!isSuperAdmin(req.user) && !isTenantAdmin(req.user)) {
+      res.status(403).json({ error: "You cannot reassign contacts" });
+      return;
+    }
+    const parsedOwner = ownerAgentId === null ? null : Number(ownerAgentId);
+    if (parsedOwner !== null && !Number.isInteger(parsedOwner)) {
+      res.status(400).json({ error: "Invalid ownerAgentId" });
+      return;
+    }
+    if (parsedOwner === null && !isSuperAdmin(req.user)) {
+      res.status(403).json({ error: "Only Super Admin can leave a contact unassigned" });
+      return;
+    }
+    const allowed = await allowedOwnerIds(req);
+    if (parsedOwner !== null && allowed !== null && !allowed.includes(parsedOwner)) {
+      res.status(403).json({ error: "You cannot assign a contact to that user" });
+      return;
+    }
+    updates.ownerAgentId = parsedOwner;
   }
-  res.json(await formatContact(contact));
+  const targetOwner = updates.ownerAgentId !== void 0 ? updates.ownerAgentId : existing.ownerAgentId;
+  if (updates.phone !== void 0) {
+    const duplicate = await db.select({ id: contactsTable.id }).from(contactsTable).where(and(
+      eq(contactsTable.phone, updates.phone),
+      contactOwnerCondition(targetOwner),
+      ne(contactsTable.id, id)
+    )).limit(1);
+    if (duplicate[0]) {
+      res.status(409).json({ error: "This number is already in the selected contact list" });
+      return;
+    }
+  }
+  try {
+    const [contact] = await db.update(contactsTable).set(updates).where(eq(contactsTable.id, id)).returning();
+    if (!contact) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+    res.json(await formatContact(contact));
+  } catch (err) {
+    if (err.code === "23505") {
+      res.status(409).json({ error: "This number is already in the selected contact list" });
+      return;
+    }
+    throw err;
+  }
 });
 router5.delete("/contacts/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id)).limit(1);
+  if (!contact || !await canAccessContactRecord(req.user, contact)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   await db.delete(contactsTable).where(eq(contactsTable.id, id));
   await logActivity(req.user.id, "delete_contact", `Deleted contact ID ${id}`);
   res.status(204).send();
@@ -84364,198 +84784,86 @@ var contacts_default = router5;
 // artifacts/api-server/src/routes/conversations.ts
 var import_express6 = __toESM(require_express2(), 1);
 
-// artifacts/api-server/src/lib/authz.ts
-async function agentOwnsNumber(agentId, fromNumber) {
-  if (!fromNumber) return false;
-  const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, fromNumber)).limit(1);
-  return !!phone && phone.assignedAgentId === agentId;
-}
+// artifacts/api-server/src/lib/http-error.ts
+var HttpError = class extends Error {
+  status;
+  constructor(status, message) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+};
 
-// artifacts/api-server/src/routes/conversations.ts
-var router6 = (0, import_express6.Router)();
-async function formatConversation(c) {
-  let contactName = null;
-  if (c.contactId) {
-    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, c.contactId)).limit(1);
-    contactName = contact?.name ?? null;
-  }
-  let assignedAgent = null;
-  if (c.assignedAgentId) {
-    const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, c.assignedAgentId)).limit(1);
-    if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
-  }
-  return {
-    id: c.id,
-    contactPhone: c.contactPhone,
-    contactName,
-    contactId: c.contactId,
-    assignedAgentId: c.assignedAgentId,
-    assignedAgent,
-    phoneNumberId: c.phoneNumberId,
-    fromNumber: c.fromNumber,
-    lastMessage: c.lastMessage,
-    lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
-    unreadCount: c.unreadCount,
-    isRead: c.isRead,
-    isBlocked: c.isBlocked,
-    createdAt: c.createdAt.toISOString()
-  };
-}
-router6.get("/conversations", requireAuth, async (req, res) => {
-  const { filter, search } = req.query;
-  const isAdmin = req.user.role === "admin";
-  const userId = req.user.id;
-  const conditions = [];
-  if (!isAdmin) {
-    const myNumbers = (await db.select({ number: phonesTable.number }).from(phonesTable).where(eq(phonesTable.assignedAgentId, userId))).map((p) => p.number);
-    if (myNumbers.length === 0) {
-      res.json([]);
-      return;
-    }
-    conditions.push(inArray(conversationsTable.fromNumber, myNumbers));
-  }
-  if (filter === "unread") {
-    conditions.push(eq(conversationsTable.isRead, false));
-  } else if (filter === "assigned_to_me") {
-    conditions.push(eq(conversationsTable.assignedAgentId, userId));
-  } else if (filter === "recent") {
-    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1e3);
-    conditions.push(gt(conversationsTable.lastMessageAt, cutoff));
-  }
-  if (search) {
-    const s = `%${search}%`;
-    conditions.push(or(
-      ilike(conversationsTable.contactPhone, s),
-      ilike(conversationsTable.lastMessage, s)
-    ));
-  }
-  const rows = await db.select({
-    c: conversationsTable,
-    contactName: contactsTable.name,
-    agentId: usersTable.id,
-    agentUsername: usersTable.username,
-    agentName: usersTable.name,
-    agentRole: usersTable.role
-  }).from(conversationsTable).leftJoin(contactsTable, eq(contactsTable.id, conversationsTable.contactId)).leftJoin(usersTable, eq(usersTable.id, conversationsTable.assignedAgentId)).where(conditions.length ? and(...conditions) : void 0).orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
-  res.json(rows.map((r) => ({
-    id: r.c.id,
-    contactPhone: r.c.contactPhone,
-    contactName: r.contactName ?? null,
-    contactId: r.c.contactId,
-    assignedAgentId: r.c.assignedAgentId,
-    assignedAgent: r.agentId ? { id: r.agentId, username: r.agentUsername, name: r.agentName, role: r.agentRole } : null,
-    phoneNumberId: r.c.phoneNumberId,
-    fromNumber: r.c.fromNumber,
-    lastMessage: r.c.lastMessage,
-    lastMessageAt: r.c.lastMessageAt?.toISOString() ?? null,
-    unreadCount: r.c.unreadCount,
-    isRead: r.c.isRead,
-    isBlocked: r.c.isBlocked,
-    createdAt: r.c.createdAt.toISOString()
-  })));
-});
-router6.post("/conversations", requireAuth, async (req, res) => {
-  const { contactPhone, fromNumber } = req.body;
-  if (!contactPhone) {
-    res.status(400).json({ error: "contactPhone required" });
-    return;
-  }
+// artifacts/api-server/src/lib/conversation-target.ts
+async function resolveConversationTarget(user, contactPhone, fromNumber) {
+  if (!contactPhone) throw new HttpError(400, "contactPhone required");
   if (!/^\+[1-9]\d{9,14}$/.test(contactPhone)) {
-    res.status(400).json({ error: `Invalid phone number "${contactPhone}". US/Canada: +1XXXXXXXXXX (11 digits). Pakistan: +92XXXXXXXXXX` });
-    return;
+    throw new HttpError(
+      400,
+      `Invalid phone number "${contactPhone}". US/Canada: +1XXXXXXXXXX (11 digits). Pakistan: +92XXXXXXXXXX`
+    );
   }
-  const isAdmin = req.user.role === "admin";
   let resolvedFromNumber = fromNumber || null;
   if (resolvedFromNumber) {
     const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
-    if (!phone) {
-      res.status(400).json({ error: "Phone number not found" });
-      return;
+    if (!phone) throw new HttpError(400, "Phone number not found");
+    if (user.role === "agent" && phone.assignedAgentId !== user.id) {
+      throw new HttpError(403, "You are not allowed to use this number.");
     }
-    if (!isAdmin && phone.assignedAgentId !== req.user.id) {
-      res.status(403).json({ error: "You are not allowed to use this number." });
-      return;
+    if (isTenantAdmin(user) && phone.ownerAdminId !== user.id) {
+      throw new HttpError(403, "You are not allowed to use this number.");
     }
-  } else {
-    const agentPhone = await db.select().from(phonesTable).where(eq(phonesTable.assignedAgentId, req.user.id)).limit(1);
+  } else if (user.role === "agent") {
+    const agentPhone = await db.select().from(phonesTable).where(eq(phonesTable.assignedAgentId, user.id)).limit(1);
     if (agentPhone[0]) {
       resolvedFromNumber = agentPhone[0].number;
-    } else if (isAdmin) {
-      const anyPhone = await db.select().from(phonesTable).limit(1);
-      if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
     } else {
-      res.status(400).json({ error: "You do not have a phone number assigned. Contact an admin." });
-      return;
+      throw new HttpError(400, "You do not have a phone number assigned. Contact an admin.");
     }
+  } else if (isTenantAdmin(user)) {
+    const adminPhone = await db.select().from(phonesTable).where(eq(phonesTable.ownerAdminId, user.id)).limit(1);
+    if (adminPhone[0]) {
+      resolvedFromNumber = adminPhone[0].number;
+    } else {
+      throw new HttpError(400, "No phone number is assigned to your admin account.");
+    }
+  } else {
+    const anyPhone = await db.select().from(phonesTable).limit(1);
+    if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
   }
-  const existing = await db.select().from(conversationsTable).where(and(
+  let contactOwnerId = null;
+  let conversationAssignee = user.id;
+  if (resolvedFromNumber) {
+    const [phoneRow] = await db.select({
+      assignedAgentId: phonesTable.assignedAgentId,
+      ownerAdminId: phonesTable.ownerAdminId
+    }).from(phonesTable).where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
+    if (phoneRow?.assignedAgentId) {
+      contactOwnerId = phoneRow.assignedAgentId;
+      conversationAssignee = phoneRow.assignedAgentId;
+    } else if (isTenantAdmin(user)) {
+      contactOwnerId = user.id;
+    } else if (isSuperAdmin(user)) {
+      contactOwnerId = phoneRow?.ownerAdminId ?? null;
+      if (phoneRow?.ownerAdminId) conversationAssignee = phoneRow.ownerAdminId;
+    } else {
+      contactOwnerId = user.id;
+    }
+  } else if (isTenantAdmin(user)) {
+    contactOwnerId = user.id;
+  } else if (user.role === "agent") {
+    contactOwnerId = user.id;
+  }
+  return { contactPhone, resolvedFromNumber, contactOwnerId, conversationAssignee };
+}
+async function findExistingConversation(contactPhone, conversationAssignee, resolvedFromNumber) {
+  const existingChats = await db.select().from(conversationsTable).where(and(
     eq(conversationsTable.contactPhone, contactPhone),
-    resolvedFromNumber ? eq(conversationsTable.fromNumber, resolvedFromNumber) : isNull(conversationsTable.fromNumber)
-  )).limit(1);
-  if (existing[0]) {
-    res.json(await formatConversation(existing[0]));
-    return;
-  }
-  let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, contactPhone)).limit(1))[0];
-  if (!contact) {
-    [contact] = await db.insert(contactsTable).values({ phone: contactPhone }).returning();
-  }
-  const [conv] = await db.insert(conversationsTable).values({
-    contactPhone,
-    contactId: contact.id,
-    fromNumber: resolvedFromNumber,
-    assignedAgentId: req.user.id
-  }).returning();
-  res.json(await formatConversation(conv));
-});
-router6.get("/conversations/:id", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
-  if (!conv) {
-    res.status(404).json({ error: "Not found" });
-    return;
-  }
-  if (req.user.role !== "admin" && !await agentOwnsNumber(req.user.id, conv.fromNumber)) {
-    res.status(403).json({ error: "You are not allowed to view this conversation." });
-    return;
-  }
-  res.json(await formatConversation(conv));
-});
-router6.delete("/conversations/:id", requireAuth, async (req, res) => {
-  if (req.user.role !== "admin") {
-    res.status(403).json({ error: "Admin access required" });
-    return;
-  }
-  const id = parseInt(req.params.id, 10);
-  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
-  if (!conv) {
-    res.status(404).json({ error: "Not found" });
-    return;
-  }
-  await db.transaction(async (tx) => {
-    await tx.delete(messagesTable).where(eq(messagesTable.conversationId, id));
-    await tx.delete(conversationsTable).where(eq(conversationsTable.id, id));
-  });
-  res.status(204).end();
-});
-router6.post("/conversations/:id/read", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
-  if (!conv) {
-    res.status(404).json({ error: "Not found" });
-    return;
-  }
-  if (req.user.role !== "admin" && !await agentOwnsNumber(req.user.id, conv.fromNumber)) {
-    res.status(403).json({ error: "You are not allowed to modify this conversation." });
-    return;
-  }
-  await db.update(conversationsTable).set({ isRead: true, unreadCount: 0 }).where(eq(conversationsTable.id, id));
-  res.json({ message: "Marked as read" });
-});
-var conversations_default = router6;
-
-// artifacts/api-server/src/routes/messages.ts
-var import_express7 = __toESM(require_express2(), 1);
+    eq(conversationsTable.assignedAgentId, conversationAssignee)
+  )).orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.createdAt));
+  if (existingChats.length === 0) return void 0;
+  return existingChats.find((c) => c.fromNumber === resolvedFromNumber) ?? existingChats[0];
+}
 
 // artifacts/api-server/src/lib/billing.ts
 var SMS_RATE_PER_PART = 0.015;
@@ -84606,60 +84914,31 @@ async function getBillingMode() {
   return "high";
 }
 
-// artifacts/api-server/src/routes/messages.ts
-var router7 = (0, import_express7.Router)();
-router7.get("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
-  const conversationId = parseInt(req.params.conversationId, 10);
+// artifacts/api-server/src/lib/send-message.ts
+async function assertChargeableWallet(user) {
+  if (user.role === "super_admin") return null;
+  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, user.id)).limit(1);
+  if (!wallet || parseFloat(wallet.balance) <= 0) {
+    throw new HttpError(402, "Insufficient wallet balance to send SMS.");
+  }
+  return wallet;
+}
+async function sendConversationMessage(user, conversationId, body) {
+  if (!body) throw new HttpError(400, "body required");
   const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, conversationId)).limit(1);
-  if (!conv) {
-    res.status(404).json({ error: "Conversation not found" });
-    return;
+  if (!conv) throw new HttpError(404, "Conversation not found");
+  if (!await canAccessConversation(user, conv)) {
+    throw new HttpError(403, "You are not allowed to send in this conversation.");
   }
-  if (req.user.role !== "admin" && !await agentOwnsNumber(req.user.id, conv.fromNumber)) {
-    res.status(403).json({ error: "You are not allowed to view this conversation." });
-    return;
-  }
-  const msgs = await db.select().from(messagesTable).where(eq(messagesTable.conversationId, conversationId)).orderBy(desc(messagesTable.createdAt));
-  res.json(msgs.map((m) => ({
-    id: m.id,
-    conversationId: m.conversationId,
-    direction: m.direction,
-    body: m.body,
-    status: m.status,
-    fromNumber: m.fromNumber,
-    toNumber: m.toNumber,
-    agentId: m.agentId,
-    telnyxMessageId: m.telnyxMessageId,
-    mediaUrl: m.mediaUrl,
-    createdAt: m.createdAt.toISOString()
-  })).reverse());
-});
-router7.post("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
-  const conversationId = parseInt(req.params.conversationId, 10);
-  const { body } = req.body;
-  if (!body) {
-    res.status(400).json({ error: "body required" });
-    return;
-  }
-  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, conversationId)).limit(1);
-  if (!conv) {
-    res.status(404).json({ error: "Conversation not found" });
-    return;
-  }
-  if (req.user.role !== "admin" && conv.fromNumber) {
+  if (!isSuperAdmin(user) && conv.fromNumber) {
     const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.number, conv.fromNumber)).limit(1);
-    if (phone && phone.assignedAgentId !== req.user.id) {
-      res.status(403).json({ error: "You are not allowed to send from this number." });
-      return;
+    const allowed = user.role === "agent" ? phone?.assignedAgentId === user.id : isTenantAdmin(user) && phone?.ownerAdminId === user.id;
+    if (!allowed) {
+      throw new HttpError(403, "You are not allowed to send from this number.");
     }
   }
-  if (req.user.role === "agent") {
-    const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.user.id)).limit(1);
-    if (!wallet || parseFloat(wallet.balance) <= 0) {
-      res.status(402).json({ error: "Insufficient wallet balance to send SMS." });
-      return;
-    }
-  }
+  const chargeable = user.role !== "super_admin";
+  const senderWallet = chargeable ? await assertChargeableWallet(user) : null;
   const [settings] = await db.select().from(settingsTable).where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
   let telnyxMessageId = null;
   let telnyxParts = null;
@@ -84699,7 +84978,7 @@ router7.post("/conversations/:conversationId/messages", requireAuth, async (req,
     status: msgStatus,
     fromNumber: conv.fromNumber,
     toNumber: conv.contactPhone,
-    agentId: req.user.id,
+    agentId: user.id,
     telnyxMessageId
   }).returning();
   await db.update(conversationsTable).set({
@@ -84707,36 +84986,30 @@ router7.post("/conversations/:conversationId/messages", requireAuth, async (req,
     lastMessageAt: /* @__PURE__ */ new Date(),
     ...msgStatus === "sent" ? { isRead: true, unreadCount: 0 } : {}
   }).where(eq(conversationsTable.id, conversationId));
-  if (req.user.role === "agent" && msgStatus === "sent" && conv.assignedAgentId !== req.user.id) {
-    await db.update(conversationsTable).set({ assignedAgentId: req.user.id }).where(eq(conversationsTable.id, conversationId));
+  if (user.role === "agent" && msgStatus === "sent" && conv.assignedAgentId !== user.id) {
+    await db.update(conversationsTable).set({ assignedAgentId: user.id }).where(eq(conversationsTable.id, conversationId));
   }
-  if (conv.contactPhone) {
-    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.phone, conv.contactPhone)).limit(1);
-    if (contact && !contact.ownerAgentId && req.user.role === "agent" && msgStatus === "sent") {
-      await db.update(contactsTable).set({ ownerAgentId: req.user.id }).where(eq(contactsTable.id, contact.id));
-    }
+  if (conv.contactPhone && user.role === "agent" && msgStatus === "sent") {
+    await findOrCreateContactForOwner(conv.contactPhone, user.id);
   }
-  if (req.user.role === "agent" && msgStatus === "sent") {
-    const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.user.id)).limit(1);
-    if (wallet) {
-      const parts = computeParts(body, telnyxParts);
-      const mode = await getBillingMode();
-      const cost = smsCost(parts, mode, conv.fromNumber);
-      const newBalance = parseFloat(wallet.balance) - cost;
-      await db.update(walletsTable).set({
-        balance: String(newBalance),
-        totalSmsUsage: String(parseFloat(wallet.totalSmsUsage) + cost),
-        totalSpent: String(parseFloat(wallet.totalSpent) + cost)
-      }).where(eq(walletsTable.id, wallet.id));
-      await db.insert(walletTransactionsTable).values({
-        walletId: wallet.id,
-        type: "sms_usage",
-        amount: String(cost),
-        balanceBefore: wallet.balance,
-        balanceAfter: String(newBalance),
-        note: `SMS sent (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conversationId}`
-      });
-    }
+  if (chargeable && msgStatus === "sent" && senderWallet) {
+    const parts = computeParts(body, telnyxParts);
+    const mode = await getBillingMode();
+    const cost = smsCost(parts, mode, conv.fromNumber);
+    const newBalance = parseFloat(senderWallet.balance) - cost;
+    await db.update(walletsTable).set({
+      balance: String(newBalance),
+      totalSmsUsage: String(parseFloat(senderWallet.totalSmsUsage) + cost),
+      totalSpent: String(parseFloat(senderWallet.totalSpent) + cost)
+    }).where(eq(walletsTable.id, senderWallet.id));
+    await db.insert(walletTransactionsTable).values({
+      walletId: senderWallet.id,
+      type: "sms_usage",
+      amount: String(cost),
+      balanceBefore: senderWallet.balance,
+      balanceAfter: String(newBalance),
+      note: `SMS sent (${parts} part${parts > 1 ? "s" : ""}) in conversation ${conversationId}`
+    });
   }
   const formatted = {
     id: msg.id,
@@ -84751,16 +85024,329 @@ router7.post("/conversations/:conversationId/messages", requireAuth, async (req,
     createdAt: msg.createdAt.toISOString()
   };
   await emitNewMessage(conversationId, formatted, conv.fromNumber);
-  await logActivity(req.user.id, "send_sms", `Sent SMS to ${conv.contactPhone}`);
-  res.status(201).json(formatted);
+  await logActivity(user.id, "send_sms", `Sent SMS to ${conv.contactPhone}`);
+  return formatted;
+}
+
+// artifacts/api-server/src/routes/conversations.ts
+var router6 = (0, import_express6.Router)();
+async function formatConversation(c, user) {
+  let contact;
+  if (user.role === "agent") {
+    [contact] = await db.select().from(contactsTable).where(and(
+      eq(contactsTable.phone, c.contactPhone),
+      eq(contactsTable.ownerAgentId, user.id)
+    )).limit(1);
+  } else if (c.contactId) {
+    [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, c.contactId)).limit(1);
+    if (contact && !await canAccessContactRecord(user, contact)) contact = void 0;
+  }
+  let assignedAgent = null;
+  if (c.assignedAgentId) {
+    const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, c.assignedAgentId)).limit(1);
+    if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
+  }
+  return {
+    id: c.id,
+    contactPhone: c.contactPhone,
+    contactName: contact?.name ?? null,
+    contactId: contact?.id ?? null,
+    assignedAgentId: c.assignedAgentId,
+    assignedAgent,
+    phoneNumberId: c.phoneNumberId,
+    fromNumber: c.fromNumber,
+    lastMessage: c.lastMessage,
+    lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+    unreadCount: c.unreadCount,
+    isRead: c.isRead,
+    isBlocked: c.isBlocked,
+    createdAt: c.createdAt.toISOString()
+  };
+}
+async function formatDraftConversation(target) {
+  let assignedAgent = null;
+  if (target.conversationAssignee) {
+    const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, target.conversationAssignee)).limit(1);
+    if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
+  }
+  const contact = await findContactForOwner(target.contactPhone, target.contactOwnerId);
+  return {
+    id: null,
+    contactPhone: target.contactPhone,
+    contactName: contact?.name ?? null,
+    contactId: contact?.id ?? null,
+    assignedAgentId: target.conversationAssignee,
+    assignedAgent,
+    phoneNumberId: null,
+    fromNumber: target.resolvedFromNumber,
+    lastMessage: null,
+    lastMessageAt: null,
+    unreadCount: 0,
+    isRead: true,
+    isBlocked: false,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+router6.get("/conversations", requireAuth, async (req, res) => {
+  const { filter, search } = req.query;
+  const isAgent = req.user.role === "agent";
+  const userId = req.user.id;
+  const conditions = [];
+  const scope = await conversationScope(req.user);
+  if (scope) conditions.push(scope);
+  conditions.push(sql`exists (
+    select 1 from messages
+    where messages.conversation_id = ${conversationsTable.id}
+  )`);
+  if (filter === "unread") {
+    conditions.push(eq(conversationsTable.isRead, false));
+  } else if (filter === "assigned_to_me") {
+    conditions.push(eq(conversationsTable.assignedAgentId, userId));
+  } else if (filter === "recent") {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1e3);
+    conditions.push(gt(conversationsTable.lastMessageAt, cutoff));
+  }
+  let contactJoin;
+  if (isAgent) {
+    contactJoin = and(
+      eq(contactsTable.phone, conversationsTable.contactPhone),
+      eq(contactsTable.ownerAgentId, userId)
+    );
+  } else {
+    const contactOwnerIds = await getScopedContactOwnerIds(req.user);
+    contactJoin = contactOwnerIds === null ? eq(contactsTable.id, conversationsTable.contactId) : and(
+      eq(contactsTable.id, conversationsTable.contactId),
+      inArray(contactsTable.ownerAgentId, contactOwnerIds)
+    );
+  }
+  if (search) {
+    const s = `%${search}%`;
+    conditions.push(or(
+      ilike(conversationsTable.contactPhone, s),
+      ilike(conversationsTable.lastMessage, s),
+      ilike(contactsTable.name, s)
+    ));
+  }
+  const rows = await db.select({
+    c: conversationsTable,
+    contactName: contactsTable.name,
+    joinedContactId: contactsTable.id,
+    agentId: usersTable.id,
+    agentUsername: usersTable.username,
+    agentName: usersTable.name,
+    agentRole: usersTable.role
+  }).from(conversationsTable).leftJoin(contactsTable, contactJoin).leftJoin(usersTable, eq(usersTable.id, conversationsTable.assignedAgentId)).where(conditions.length ? and(...conditions) : void 0).orderBy(asc(conversationsTable.isRead), desc(conversationsTable.lastMessageAt));
+  res.json(rows.map((r) => ({
+    id: r.c.id,
+    contactPhone: r.c.contactPhone,
+    contactName: r.contactName ?? null,
+    contactId: r.joinedContactId ?? null,
+    assignedAgentId: r.c.assignedAgentId,
+    assignedAgent: r.agentId ? { id: r.agentId, username: r.agentUsername, name: r.agentName, role: r.agentRole } : null,
+    phoneNumberId: r.c.phoneNumberId,
+    fromNumber: r.c.fromNumber,
+    lastMessage: r.c.lastMessage,
+    lastMessageAt: r.c.lastMessageAt?.toISOString() ?? null,
+    unreadCount: r.c.unreadCount,
+    isRead: r.c.isRead,
+    isBlocked: r.c.isBlocked,
+    createdAt: r.c.createdAt.toISOString()
+  })));
+});
+router6.post("/conversations", requireAuth, async (req, res) => {
+  try {
+    const target = await resolveConversationTarget(
+      req.user,
+      req.body?.contactPhone,
+      req.body?.fromNumber
+    );
+    const existing = await findExistingConversation(
+      target.contactPhone,
+      target.conversationAssignee,
+      target.resolvedFromNumber
+    );
+    if (existing) {
+      res.json(await formatConversation(existing, req.user));
+      return;
+    }
+    res.json(await formatDraftConversation(target));
+  } catch (err) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+});
+router6.post("/conversations/start", requireAuth, async (req, res) => {
+  try {
+    const { contactPhone, fromNumber, body } = req.body ?? {};
+    if (!body || !String(body).trim()) throw new HttpError(400, "body required");
+    const text2 = String(body);
+    const target = await resolveConversationTarget(req.user, contactPhone, fromNumber);
+    await assertChargeableWallet(req.user);
+    let conv = await findExistingConversation(
+      target.contactPhone,
+      target.conversationAssignee,
+      target.resolvedFromNumber
+    );
+    let createdConversationId = null;
+    if (!conv) {
+      const contact = await findOrCreateContactForOwner(
+        target.contactPhone,
+        target.contactOwnerId
+      );
+      try {
+        [conv] = await db.insert(conversationsTable).values({
+          contactPhone: target.contactPhone,
+          contactId: contact.id,
+          fromNumber: target.resolvedFromNumber,
+          assignedAgentId: target.conversationAssignee
+        }).returning();
+        createdConversationId = conv.id;
+      } catch (err) {
+        if (err.code !== "23505") throw err;
+        conv = await findExistingConversation(
+          target.contactPhone,
+          target.conversationAssignee,
+          target.resolvedFromNumber
+        );
+        if (!conv) throw err;
+      }
+    }
+    if (!conv) throw new Error("Failed to resolve conversation");
+    try {
+      const message = await sendConversationMessage(req.user, conv.id, text2);
+      const [fresh] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, conv.id)).limit(1);
+      res.status(201).json({
+        conversation: await formatConversation(fresh ?? conv, req.user),
+        message
+      });
+    } catch (err) {
+      if (createdConversationId !== null) {
+        const [msg] = await db.select({ id: messagesTable.id }).from(messagesTable).where(eq(messagesTable.conversationId, createdConversationId)).limit(1);
+        if (!msg) {
+          await db.delete(conversationsTable).where(eq(conversationsTable.id, createdConversationId));
+        }
+      }
+      throw err;
+    }
+  } catch (err) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+});
+router6.get("/conversations/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!await canAccessConversation(req.user, conv)) {
+    res.status(403).json({ error: "You are not allowed to view this conversation." });
+    return;
+  }
+  res.json(await formatConversation(conv, req.user));
+});
+router6.delete("/conversations/:id", requireAuth, async (req, res) => {
+  if (!isManager(req.user)) {
+    res.status(403).json({ error: "Admin access required" });
+    return;
+  }
+  const id = parseInt(req.params.id, 10);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!await canAccessConversation(req.user, conv)) {
+    res.status(403).json({ error: "You are not allowed to delete this conversation." });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(messagesTable).where(eq(messagesTable.conversationId, id));
+    await tx.delete(conversationsTable).where(eq(conversationsTable.id, id));
+  });
+  res.status(204).end();
+});
+router6.post("/conversations/:id/read", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, id)).limit(1);
+  if (!conv) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (!await canAccessConversation(req.user, conv)) {
+    res.status(403).json({ error: "You are not allowed to modify this conversation." });
+    return;
+  }
+  await db.update(conversationsTable).set({ isRead: true, unreadCount: 0 }).where(eq(conversationsTable.id, id));
+  res.json({ message: "Marked as read" });
+});
+var conversations_default = router6;
+
+// artifacts/api-server/src/routes/messages.ts
+var import_express7 = __toESM(require_express2(), 1);
+var router7 = (0, import_express7.Router)();
+router7.get("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+  const conversationId = parseInt(req.params.conversationId, 10);
+  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, conversationId)).limit(1);
+  if (!conv) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
+  if (!await canAccessConversation(req.user, conv)) {
+    res.status(403).json({ error: "You are not allowed to view this conversation." });
+    return;
+  }
+  const msgs = await db.select().from(messagesTable).where(eq(messagesTable.conversationId, conversationId)).orderBy(desc(messagesTable.createdAt));
+  res.json(msgs.map((m) => ({
+    id: m.id,
+    conversationId: m.conversationId,
+    direction: m.direction,
+    body: m.body,
+    status: m.status,
+    fromNumber: m.fromNumber,
+    toNumber: m.toNumber,
+    agentId: m.agentId,
+    telnyxMessageId: m.telnyxMessageId,
+    mediaUrl: m.mediaUrl,
+    createdAt: m.createdAt.toISOString()
+  })).reverse());
+});
+router7.post("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+  const conversationId = parseInt(req.params.conversationId, 10);
+  try {
+    const formatted = await sendConversationMessage(req.user, conversationId, req.body.body);
+    res.status(201).json(formatted);
+  } catch (err) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
 });
 var messages_default = router7;
 
 // artifacts/api-server/src/routes/notes.ts
 var import_express8 = __toESM(require_express2(), 1);
 var router8 = (0, import_express8.Router)();
+async function canAccessContact(contactId, req) {
+  const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, contactId)).limit(1);
+  if (!contact) return false;
+  return canAccessContactRecord(req.user, contact);
+}
 router8.get("/contacts/:contactId/notes", requireAuth, async (req, res) => {
   const contactId = parseInt(req.params.contactId, 10);
+  if (!await canAccessContact(contactId, req)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const notes = await db.select().from(notesTable).where(eq(notesTable.contactId, contactId));
   const result = await Promise.all(notes.map(async (n) => {
     let agentName = null;
@@ -84774,6 +85360,10 @@ router8.get("/contacts/:contactId/notes", requireAuth, async (req, res) => {
 });
 router8.post("/contacts/:contactId/notes", requireAuth, async (req, res) => {
   const contactId = parseInt(req.params.contactId, 10);
+  if (!await canAccessContact(contactId, req)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const { body } = req.body;
   if (!body) {
     res.status(400).json({ error: "body required" });
@@ -84783,8 +85373,13 @@ router8.post("/contacts/:contactId/notes", requireAuth, async (req, res) => {
   res.status(201).json({ id: note.id, contactId: note.contactId, agentId: note.agentId, agentName: null, body: note.body, createdAt: note.createdAt.toISOString() });
 });
 router8.delete("/contacts/:contactId/notes/:id", requireAuth, async (req, res) => {
+  const contactId = parseInt(req.params.contactId, 10);
+  if (!await canAccessContact(contactId, req)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const id = parseInt(req.params.id, 10);
-  await db.delete(notesTable).where(eq(notesTable.id, id));
+  await db.delete(notesTable).where(and(eq(notesTable.id, id), eq(notesTable.contactId, contactId)));
   res.status(204).send();
 });
 var notes_default = router8;
@@ -84793,19 +85388,42 @@ var notes_default = router8;
 var import_express9 = __toESM(require_express2(), 1);
 var router9 = (0, import_express9.Router)();
 async function formatPhone(p) {
+  let ownerAdmin = null;
+  if (p.ownerAdminId) {
+    const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, p.ownerAdminId)).limit(1);
+    if (admin) ownerAdmin = { id: admin.id, username: admin.username, name: admin.name, role: admin.role };
+  }
   let assignedAgent = null;
   if (p.assignedAgentId) {
     const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, p.assignedAgentId)).limit(1);
     if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
   }
-  return { id: p.id, number: p.number, assignedAgentId: p.assignedAgentId, assignedAgent, createdAt: p.createdAt.toISOString() };
+  return {
+    id: p.id,
+    number: p.number,
+    ownerAdminId: p.ownerAdminId,
+    ownerAdmin,
+    assignedAgentId: p.assignedAgentId,
+    assignedAgent,
+    createdAt: p.createdAt.toISOString()
+  };
+}
+async function loadPhone(id) {
+  const [phone] = await db.select().from(phonesTable).where(eq(phonesTable.id, id)).limit(1);
+  return phone;
 }
 router9.get("/phones", requireAuth, async (req, res) => {
-  const all = await db.select().from(phonesTable);
-  const visible = req.user.role === "admin" ? all : all.filter((p) => p.assignedAgentId === req.user.id);
-  res.json(await Promise.all(visible.map(formatPhone)));
+  let phones;
+  if (isSuperAdmin(req.user)) {
+    phones = await db.select().from(phonesTable);
+  } else if (isTenantAdmin(req.user)) {
+    phones = await db.select().from(phonesTable).where(eq(phonesTable.ownerAdminId, req.user.id));
+  } else {
+    phones = await db.select().from(phonesTable).where(eq(phonesTable.assignedAgentId, req.user.id));
+  }
+  res.json(await Promise.all(phones.map(formatPhone)));
 });
-router9.post("/phones", requireAuth, requireAdmin, async (req, res) => {
+router9.post("/phones", requireAuth, requireSuperAdmin, async (req, res) => {
   const { number: number4 } = req.body;
   if (!number4) {
     res.status(400).json({ error: "number required" });
@@ -84815,39 +85433,80 @@ router9.post("/phones", requireAuth, requireAdmin, async (req, res) => {
   await logActivity(req.user.id, "add_phone", `Added phone number ${number4}`);
   res.status(201).json(await formatPhone(phone));
 });
-router9.delete("/phones/:id", requireAuth, requireAdmin, async (req, res) => {
+router9.delete("/phones/:id", requireAuth, requireSuperAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   await db.delete(phonesTable).where(eq(phonesTable.id, id));
   res.status(204).send();
 });
+router9.post("/phones/:id/assign-admin", requireAuth, requireSuperAdmin, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const phone = await loadPhone(id);
+  if (!phone) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const rawAdminId = req.body.adminId;
+  const adminId = rawAdminId == null ? null : Number(rawAdminId);
+  if (adminId !== null) {
+    const [admin] = await db.select().from(usersTable).where(eq(usersTable.id, adminId)).limit(1);
+    if (!admin || admin.role !== "admin") {
+      res.status(400).json({ error: "adminId must belong to an admin" });
+      return;
+    }
+  }
+  const [updated] = await db.update(phonesTable).set({
+    ownerAdminId: adminId,
+    // Moving a number to another tenant must not leave it with the old agent.
+    assignedAgentId: phone.ownerAdminId === adminId ? phone.assignedAgentId : null
+  }).where(eq(phonesTable.id, id)).returning();
+  await logActivity(req.user.id, "assign_phone_admin", `Assigned phone ${phone.number} to admin ${adminId}`);
+  res.json(await formatPhone(updated));
+});
 router9.post("/phones/:id/assign", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const { agentId } = req.body;
-  const [phone] = await db.update(phonesTable).set({ assignedAgentId: agentId }).where(eq(phonesTable.id, id)).returning();
-  if (!phone) {
+  const phone = await loadPhone(id);
+  if (!phone || !await canAccessPhoneRecord(req.user, phone)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  await logActivity(req.user.id, "assign_phone", `Assigned phone ${phone.number} to agent ${agentId}`);
-  res.json(await formatPhone(phone));
+  const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, Number(agentId))).limit(1);
+  if (!agent || agent.role !== "agent") {
+    res.status(400).json({ error: "agentId must belong to an agent" });
+    return;
+  }
+  if (isTenantAdmin(req.user)) {
+    const ownAgents = await getManagedAgentIds(req.user);
+    if (!ownAgents.includes(agent.id)) {
+      res.status(403).json({ error: "You can only assign numbers to your own agents" });
+      return;
+    }
+  }
+  const [updated] = await db.update(phonesTable).set({
+    assignedAgentId: agent.id,
+    ownerAdminId: isTenantAdmin(req.user) ? req.user.id : agent.parentAdminId
+  }).where(eq(phonesTable.id, id)).returning();
+  await logActivity(req.user.id, "assign_phone", `Assigned phone ${phone.number} to agent ${agent.id}`);
+  res.json(await formatPhone(updated));
 });
 router9.post("/phones/:id/unassign", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const [phone] = await db.update(phonesTable).set({ assignedAgentId: null }).where(eq(phonesTable.id, id)).returning();
-  if (!phone) {
+  const phone = await loadPhone(id);
+  if (!phone || !await canAccessPhoneRecord(req.user, phone)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  res.json({ message: "Unassigned" });
+  const [updated] = await db.update(phonesTable).set({ assignedAgentId: null }).where(eq(phonesTable.id, id)).returning();
+  res.json(await formatPhone(updated));
 });
-router9.get("/settings/telnyx", requireAuth, async (req, res) => {
+router9.get("/settings/telnyx", requireAuth, requireSuperAdmin, async (req, res) => {
   const [setting] = await db.select().from(settingsTable).where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
   res.json({
     hasApiKey: !!setting?.value,
     webhookUrl: `${req.protocol}://${req.get("host")}/api/webhook/telnyx`
   });
 });
-router9.post("/phones/sync-telnyx", requireAuth, requireAdmin, async (req, res) => {
+router9.post("/phones/sync-telnyx", requireAuth, requireSuperAdmin, async (req, res) => {
   const [setting] = await db.select().from(settingsTable).where(eq(settingsTable.key, "telnyx_api_key")).limit(1);
   if (!setting?.value) {
     res.status(400).json({ error: "Telnyx API key not configured" });
@@ -84858,6 +85517,13 @@ router9.post("/phones/sync-telnyx", requireAuth, requireAdmin, async (req, res) 
       headers: { "Authorization": `Bearer ${setting.value}` }
     });
     const json3 = await response.json();
+    if (!response.ok) {
+      const detail = json3.errors?.map((e) => e.detail || e.title).filter(Boolean).join("; ");
+      res.status(400).json({
+        error: detail || `Telnyx API returned HTTP ${response.status}`
+      });
+      return;
+    }
     const telnyxNumbers = json3.data ?? [];
     let added = 0;
     for (const n of telnyxNumbers) {
@@ -84874,7 +85540,7 @@ router9.post("/phones/sync-telnyx", requireAuth, requireAdmin, async (req, res) 
     res.status(500).json({ error: "Failed to sync from Telnyx" });
   }
 });
-router9.post("/settings/telnyx", requireAuth, requireAdmin, async (req, res) => {
+router9.post("/settings/telnyx", requireAuth, requireSuperAdmin, async (req, res) => {
   const { apiKey } = req.body;
   if (!apiKey) {
     res.status(400).json({ error: "apiKey required" });
@@ -84894,7 +85560,7 @@ var phones_default = router9;
 // artifacts/api-server/src/routes/wallets.ts
 var import_express10 = __toESM(require_express2(), 1);
 var router10 = (0, import_express10.Router)();
-function formatWallet(w) {
+function formatWallet(w, unlimited = false) {
   return {
     id: w.id,
     userId: w.userId,
@@ -84902,80 +85568,35 @@ function formatWallet(w) {
     totalSmsUsage: parseFloat(w.totalSmsUsage),
     totalVoipMinutes: parseFloat(w.totalVoipMinutes),
     totalSpent: parseFloat(w.totalSpent),
-    createdAt: w.createdAt.toISOString()
+    createdAt: w.createdAt.toISOString(),
+    unlimited
   };
+}
+async function loadUser2(id) {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, id)).limit(1);
+  return user;
+}
+async function loadWallet(userId) {
+  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
+  if (wallet) return wallet;
+  const [created] = await db.insert(walletsTable).values({ userId, balance: "0" }).returning();
+  return created;
 }
 router10.get("/wallets/:userId", requireAuth, async (req, res) => {
   const userId = parseInt(req.params.userId, 10);
-  if (req.user.role !== "admin" && req.user.id !== userId) {
-    res.status(403).json({ error: "Forbidden" });
-    return;
-  }
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
-  if (!wallet) {
+  const target = await loadUser2(userId);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
     res.status(404).json({ error: "Wallet not found" });
     return;
   }
-  res.json(formatWallet(wallet));
-});
-router10.post("/wallets/:userId/recharge", requireAuth, requireAdmin, async (req, res) => {
-  const userId = parseInt(req.params.userId, 10);
-  const { amount, note } = req.body;
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
-  const amt = parseFloat(amount);
-  if (isNaN(amt) || amt <= 0) {
-    res.status(400).json({ error: "Invalid amount" });
-    return;
-  }
-  const newBalance = Math.min(500, parseFloat(wallet.balance) + amt);
-  const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) }).where(eq(walletsTable.id, wallet.id)).returning();
-  await db.insert(walletTransactionsTable).values({
-    walletId: wallet.id,
-    type: "recharge",
-    amount: String(amt),
-    balanceBefore: wallet.balance,
-    balanceAfter: String(newBalance),
-    note: note || "Admin recharge",
-    adminId: req.user.id
-  });
-  await logActivity(req.user.id, "wallet_recharge", `Recharged wallet for user ${userId} by $${amt}`);
-  res.json(formatWallet(updated));
-});
-router10.post("/wallets/:userId/deduct", requireAuth, requireAdmin, async (req, res) => {
-  const userId = parseInt(req.params.userId, 10);
-  const { amount, note } = req.body;
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
-  const amt = parseFloat(amount);
-  if (isNaN(amt) || amt <= 0) {
-    res.status(400).json({ error: "Invalid amount" });
-    return;
-  }
-  const newBalance = Math.max(0, parseFloat(wallet.balance) - amt);
-  const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) }).where(eq(walletsTable.id, wallet.id)).returning();
-  await db.insert(walletTransactionsTable).values({
-    walletId: wallet.id,
-    type: "deduction",
-    amount: String(amt),
-    balanceBefore: wallet.balance,
-    balanceAfter: String(newBalance),
-    note: note || "Admin deduction",
-    adminId: req.user.id
-  });
-  await logActivity(req.user.id, "wallet_deduct", `Deducted $${amt} from user ${userId} wallet`);
-  res.json(formatWallet(updated));
+  const wallet = await loadWallet(userId);
+  res.json(formatWallet(wallet, target.role === "super_admin"));
 });
 router10.get("/wallets/:userId/transactions", requireAuth, async (req, res) => {
   const userId = parseInt(req.params.userId, 10);
-  if (req.user.role !== "admin" && req.user.id !== userId) {
-    res.status(403).json({ error: "Forbidden" });
+  const target = await loadUser2(userId);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
+    res.status(404).json({ error: "Wallet not found" });
     return;
   }
   const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
@@ -84984,9 +85605,9 @@ router10.get("/wallets/:userId/transactions", requireAuth, async (req, res) => {
     return;
   }
   const txns = await db.select().from(walletTransactionsTable).where(eq(walletTransactionsTable.walletId, wallet.id)).orderBy(desc(walletTransactionsTable.createdAt));
-  if (req.user.role !== "admin") {
+  if (req.user.role === "agent") {
     res.json(
-      txns.filter((t) => t.type === "recharge").map((t) => ({
+      txns.filter((t) => t.type !== "sms_usage").map((t) => ({
         id: t.id,
         type: t.type,
         amount: parseFloat(t.amount),
@@ -85007,6 +85628,189 @@ router10.get("/wallets/:userId/transactions", requireAuth, async (req, res) => {
     createdAt: t.createdAt.toISOString()
   })));
 });
+router10.post("/wallets/:userId/recharge", requireAuth, requireSuperAdmin, async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  const target = await loadUser2(userId);
+  if (!target) {
+    res.status(404).json({ error: "Wallet not found" });
+    return;
+  }
+  const { amount, note } = req.body;
+  const amt = parseFloat(amount);
+  if (isNaN(amt) || amt <= 0) {
+    res.status(400).json({ error: "Invalid amount" });
+    return;
+  }
+  const wallet = await loadWallet(userId);
+  if (target.role === "super_admin") {
+    res.json(formatWallet(wallet, true));
+    return;
+  }
+  const newBalance = parseFloat(wallet.balance) + amt;
+  const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) }).where(eq(walletsTable.id, wallet.id)).returning();
+  await db.insert(walletTransactionsTable).values({
+    walletId: wallet.id,
+    type: "recharge",
+    amount: String(amt),
+    balanceBefore: wallet.balance,
+    balanceAfter: String(newBalance),
+    note: note || "Super admin recharge",
+    adminId: req.user.id
+  });
+  await logActivity(req.user.id, "wallet_recharge", `Recharged wallet for user ${userId} by $${amt}`);
+  res.json(formatWallet(updated));
+});
+router10.post("/wallets/:userId/deduct", requireAuth, async (req, res) => {
+  const userId = parseInt(req.params.userId, 10);
+  const target = await loadUser2(userId);
+  if (!target) {
+    res.status(404).json({ error: "Wallet not found" });
+    return;
+  }
+  const { amount, note } = req.body;
+  const amt = parseFloat(amount);
+  if (isNaN(amt) || amt <= 0) {
+    res.status(400).json({ error: "Invalid amount" });
+    return;
+  }
+  if (isTenantAdmin(req.user)) {
+    if (!(target.role === "agent" && target.parentAdminId === req.user.id)) {
+      res.status(403).json({ error: "Admins can only deduct from their own agents" });
+      return;
+    }
+    const agentWallet = await loadWallet(userId);
+    const agentBalance = parseFloat(agentWallet.balance);
+    if (agentBalance < amt) {
+      res.status(400).json({ error: "Insufficient agent wallet balance" });
+      return;
+    }
+    const adminWallet = await loadWallet(req.user.id);
+    const adminBalance = parseFloat(adminWallet.balance);
+    const agentAfter = agentBalance - amt;
+    const adminAfter = adminBalance + amt;
+    const result = await db.transaction(async (tx) => {
+      const [agent] = await tx.update(walletsTable).set({ balance: agentAfter.toFixed(4) }).where(eq(walletsTable.id, agentWallet.id)).returning();
+      const [admin] = await tx.update(walletsTable).set({ balance: adminAfter.toFixed(4) }).where(eq(walletsTable.id, adminWallet.id)).returning();
+      await tx.insert(walletTransactionsTable).values({
+        walletId: agentWallet.id,
+        type: "deduction",
+        amount: String(amt),
+        balanceBefore: agentWallet.balance,
+        balanceAfter: agentAfter.toFixed(4),
+        note: note || `Deducted by ${req.user.username}`,
+        adminId: req.user.id
+      });
+      await tx.insert(walletTransactionsTable).values({
+        walletId: adminWallet.id,
+        type: "transfer_in",
+        amount: String(amt),
+        balanceBefore: adminWallet.balance,
+        balanceAfter: adminAfter.toFixed(4),
+        note: note || `Withdrawn from ${target.username}`,
+        adminId: req.user.id
+      });
+      return { agent, admin };
+    });
+    await logActivity(
+      req.user.id,
+      "wallet_deduct",
+      `Withdrew $${amt} from agent ${userId} wallet to admin wallet`
+    );
+    res.json(formatWallet(result.agent));
+    return;
+  }
+  if (!isSuperAdmin(req.user)) {
+    res.status(403).json({ error: "Only admins can deduct wallet funds" });
+    return;
+  }
+  const wallet = await loadWallet(userId);
+  if (target.role === "super_admin") {
+    res.json(formatWallet(wallet, true));
+    return;
+  }
+  const newBalance = Math.max(0, parseFloat(wallet.balance) - amt);
+  const [updated] = await db.update(walletsTable).set({ balance: String(newBalance) }).where(eq(walletsTable.id, wallet.id)).returning();
+  await db.insert(walletTransactionsTable).values({
+    walletId: wallet.id,
+    type: "deduction",
+    amount: String(amt),
+    balanceBefore: wallet.balance,
+    balanceAfter: String(newBalance),
+    note: note || "Super admin deduction",
+    adminId: req.user.id
+  });
+  await logActivity(req.user.id, "wallet_deduct", `Deducted $${amt} from user ${userId} wallet`);
+  res.json(formatWallet(updated));
+});
+router10.post("/wallets/:userId/transfer", requireAuth, async (req, res) => {
+  if (!isManager(req.user)) {
+    res.status(403).json({ error: "Only admins can transfer balance" });
+    return;
+  }
+  const targetId = parseInt(req.params.userId, 10);
+  if (targetId === req.user.id) {
+    res.status(400).json({ error: "Choose another user to transfer balance" });
+    return;
+  }
+  const target = await loadUser2(targetId);
+  if (!target || !await canAccessUserRecord(req.user, target)) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (isTenantAdmin(req.user) && !(target.role === "agent" && target.parentAdminId === req.user.id)) {
+    res.status(403).json({ error: "Admins can only fund their own agents" });
+    return;
+  }
+  const { amount, note } = req.body;
+  const amt = parseFloat(amount);
+  if (isNaN(amt) || amt <= 0) {
+    res.status(400).json({ error: "Invalid amount" });
+    return;
+  }
+  const senderWallet = await loadWallet(req.user.id);
+  const senderUnlimited = req.user.role === "super_admin";
+  const senderBalance = parseFloat(senderWallet.balance);
+  if (!senderUnlimited && senderBalance < amt) {
+    res.status(400).json({ error: "Insufficient wallet balance" });
+    return;
+  }
+  const receiverWallet = await loadWallet(targetId);
+  const receiverBalance = parseFloat(receiverWallet.balance);
+  const senderAfter = senderUnlimited ? senderBalance : senderBalance - amt;
+  const receiverAfter = receiverBalance + amt;
+  const transferNote = note || `Transfer to ${target.username}`;
+  const result = await db.transaction(async (tx) => {
+    let sender = senderWallet;
+    if (!senderUnlimited) {
+      [sender] = await tx.update(walletsTable).set({ balance: senderAfter.toFixed(4) }).where(eq(walletsTable.id, senderWallet.id)).returning();
+    }
+    const [receiver] = await tx.update(walletsTable).set({ balance: receiverAfter.toFixed(4) }).where(eq(walletsTable.id, receiverWallet.id)).returning();
+    await tx.insert(walletTransactionsTable).values({
+      walletId: senderWallet.id,
+      type: "transfer_out",
+      amount: String(amt),
+      balanceBefore: senderWallet.balance,
+      balanceAfter: senderUnlimited ? senderWallet.balance : senderAfter.toFixed(4),
+      note: senderUnlimited ? `${transferNote} (unlimited wallet)` : transferNote,
+      adminId: req.user.id
+    });
+    await tx.insert(walletTransactionsTable).values({
+      walletId: receiverWallet.id,
+      type: "transfer_in",
+      amount: String(amt),
+      balanceBefore: receiverWallet.balance,
+      balanceAfter: receiverAfter.toFixed(4),
+      note: note || `Transfer from ${req.user.username}`,
+      adminId: req.user.id
+    });
+    return { sender, receiver };
+  });
+  await logActivity(req.user.id, "wallet_transfer", `Transferred $${amt} to user ${targetId}`);
+  res.json({
+    from: formatWallet(result.sender, senderUnlimited),
+    to: formatWallet(result.receiver, target.role === "super_admin")
+  });
+});
 var wallets_default = router10;
 
 // artifacts/api-server/src/routes/ownership.ts
@@ -85015,7 +85819,7 @@ var router11 = (0, import_express11.Router)();
 router11.get("/ownership/:contactId", requireAuth, async (req, res) => {
   const contactId = parseInt(req.params.contactId, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, contactId)).limit(1);
-  if (!contact) {
+  if (!contact || !await canAccessContactRecord(req.user, contact)) {
     res.status(404).json({ error: "Not found" });
     return;
   }
@@ -85029,15 +85833,45 @@ router11.get("/ownership/:contactId", requireAuth, async (req, res) => {
 router11.post("/ownership/:contactId/transfer", requireAuth, requireAdmin, async (req, res) => {
   const contactId = parseInt(req.params.contactId, 10);
   const { toAgentId } = req.body;
-  const [contact] = await db.update(contactsTable).set({ ownerAgentId: toAgentId }).where(eq(contactsTable.id, contactId)).returning();
+  const [existing] = await db.select().from(contactsTable).where(eq(contactsTable.id, contactId)).limit(1);
+  if (!existing || !await canAccessContactRecord(req.user, existing)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  const targetId = toAgentId == null ? null : Number(toAgentId);
+  if (targetId !== null) {
+    const [target] = await db.select().from(usersTable).where(eq(usersTable.id, targetId)).limit(1);
+    if (!target || target.role !== "agent") {
+      res.status(400).json({ error: "toAgentId must belong to an agent" });
+      return;
+    }
+    if (isTenantAdmin(req.user)) {
+      const ownAgents = await getManagedAgentIds(req.user);
+      if (!ownAgents.includes(targetId)) {
+        res.status(403).json({ error: "You can only transfer contacts to your own agents" });
+        return;
+      }
+    } else if (!isSuperAdmin(req.user)) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+  }
+  if (targetId !== existing.ownerAgentId) {
+    const targetContact = await findContactForOwner(existing.phone, targetId);
+    if (targetContact && targetContact.id !== contactId) {
+      res.status(409).json({ error: "The target agent already has this phone number in their contacts" });
+      return;
+    }
+  }
+  const [contact] = await db.update(contactsTable).set({ ownerAgentId: targetId }).where(eq(contactsTable.id, contactId)).returning();
   if (!contact) {
     res.status(404).json({ error: "Not found" });
     return;
   }
-  await db.update(conversationsTable).set({ assignedAgentId: toAgentId }).where(eq(conversationsTable.contactPhone, contact.phone));
-  await logActivity(req.user.id, "transfer_ownership", `Transferred contact ${contactId} to agent ${toAgentId}`);
-  const [agent] = await db.select().from(usersTable).where(eq(usersTable.id, toAgentId)).limit(1);
-  res.json({ contactId, agentId: toAgentId, agent: agent ? { id: agent.id, username: agent.username, name: agent.name } : null, assignedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  await db.update(conversationsTable).set({ assignedAgentId: targetId }).where(eq(conversationsTable.contactId, contactId));
+  await logActivity(req.user.id, "transfer_ownership", `Transferred contact ${contactId} to agent ${targetId}`);
+  const [agent] = targetId === null ? [] : await db.select().from(usersTable).where(eq(usersTable.id, targetId)).limit(1);
+  res.json({ contactId, agentId: targetId, agent: agent ? { id: agent.id, username: agent.username, name: agent.name } : null, assignedAt: (/* @__PURE__ */ new Date()).toISOString() });
 });
 var ownership_default = router11;
 
@@ -85052,12 +85886,27 @@ async function formatTransfer(t) {
   }
   return { id: t.id, contactId: t.contactId, contactPhone, fromAgentId: t.fromAgentId, toAgentId: t.toAgentId, status: t.status, reason: t.reason, createdAt: t.createdAt.toISOString() };
 }
+async function canAccessTransfer(req, t) {
+  const scopedIds = await getScopedUserIds(req.user);
+  if (scopedIds === null) return true;
+  return scopedIds.includes(t.fromAgentId) || t.toAgentId !== null && scopedIds.includes(t.toAgentId);
+}
 router12.get("/transfers", requireAuth, async (req, res) => {
-  const transfers = await db.select().from(transferRequestsTable).orderBy(desc(transferRequestsTable.createdAt));
+  const scopedIds = await getScopedUserIds(req.user);
+  const conditions = scopedIds === null ? void 0 : or(
+    inArray(transferRequestsTable.fromAgentId, scopedIds),
+    inArray(transferRequestsTable.toAgentId, scopedIds)
+  );
+  const transfers = await db.select().from(transferRequestsTable).where(conditions).orderBy(desc(transferRequestsTable.createdAt));
   res.json(await Promise.all(transfers.map(formatTransfer)));
 });
 router12.post("/transfers", requireAuth, async (req, res) => {
   const { contactId, reason } = req.body;
+  const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, contactId)).limit(1);
+  if (!contact || !await canAccessContactRecord(req.user, contact)) {
+    res.status(404).json({ error: "Contact not found" });
+    return;
+  }
   const [tr] = await db.insert(transferRequestsTable).values({
     contactId,
     fromAgentId: req.user.id,
@@ -85069,6 +85918,11 @@ router12.post("/transfers", requireAuth, async (req, res) => {
 });
 router12.post("/transfers/:id/approve", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const [existing] = await db.select().from(transferRequestsTable).where(eq(transferRequestsTable.id, id)).limit(1);
+  if (!existing || !await canAccessTransfer(req, existing)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const [tr] = await db.update(transferRequestsTable).set({ status: "approved" }).where(eq(transferRequestsTable.id, id)).returning();
   if (!tr) {
     res.status(404).json({ error: "Not found" });
@@ -85079,6 +85933,11 @@ router12.post("/transfers/:id/approve", requireAuth, requireAdmin, async (req, r
 });
 router12.post("/transfers/:id/reject", requireAuth, requireAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const [existing] = await db.select().from(transferRequestsTable).where(eq(transferRequestsTable.id, id)).limit(1);
+  if (!existing || !await canAccessTransfer(req, existing)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   const [tr] = await db.update(transferRequestsTable).set({ status: "rejected" }).where(eq(transferRequestsTable.id, id)).returning();
   if (!tr) {
     res.status(404).json({ error: "Not found" });
@@ -85092,11 +85951,11 @@ var transfers_default = router12;
 // artifacts/api-server/src/routes/blocked.ts
 var import_express13 = __toESM(require_express2(), 1);
 var router13 = (0, import_express13.Router)();
-router13.get("/blocked", requireAuth, async (req, res) => {
+router13.get("/blocked", requireAuth, requireSuperAdmin, async (req, res) => {
   const blocked = await db.select().from(blockedNumbersTable);
   res.json(blocked.map((b) => ({ id: b.id, phone: b.phone, blockedById: b.blockedById, reason: b.reason, createdAt: b.createdAt.toISOString() })));
 });
-router13.post("/blocked", requireAuth, requireAdmin, async (req, res) => {
+router13.post("/blocked", requireAuth, requireSuperAdmin, async (req, res) => {
   const { phone, reason } = req.body;
   if (!phone) {
     res.status(400).json({ error: "phone required" });
@@ -85107,7 +85966,7 @@ router13.post("/blocked", requireAuth, requireAdmin, async (req, res) => {
   await logActivity(req.user.id, "block_number", `Blocked number ${phone}`);
   res.status(201).json({ id: blocked.id, phone: blocked.phone, blockedById: blocked.blockedById, reason: blocked.reason, createdAt: blocked.createdAt.toISOString() });
 });
-router13.delete("/blocked/:id", requireAuth, requireAdmin, async (req, res) => {
+router13.delete("/blocked/:id", requireAuth, requireSuperAdmin, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const [b] = await db.select().from(blockedNumbersTable).where(eq(blockedNumbersTable.id, id)).limit(1);
   if (b) {
@@ -85122,8 +85981,9 @@ var blocked_default = router13;
 // artifacts/api-server/src/routes/logs.ts
 var import_express14 = __toESM(require_express2(), 1);
 var router14 = (0, import_express14.Router)();
-router14.get("/logs", requireAuth, async (req, res) => {
-  const logs = await db.select().from(activityLogsTable).orderBy(desc(activityLogsTable.createdAt)).limit(500);
+router14.get("/logs", requireAuth, requireAdmin, async (req, res) => {
+  const scopedIds = await getScopedUserIds(req.user);
+  const logs = await db.select().from(activityLogsTable).where(scopedIds === null ? void 0 : inArray(activityLogsTable.userId, scopedIds)).orderBy(desc(activityLogsTable.createdAt)).limit(500);
   const result = await Promise.all(logs.map(async (l) => {
     let userName = null;
     if (l.userId) {
@@ -85140,19 +86000,33 @@ var logs_default = router14;
 var import_express15 = __toESM(require_express2(), 1);
 var router15 = (0, import_express15.Router)();
 router15.get("/dashboard/stats", requireAuth, async (req, res) => {
-  const totalSmsSent = await db.select({ count: sql`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "outbound"));
-  const totalSmsReceived = await db.select({ count: sql`count(*)` }).from(messagesTable).where(eq(messagesTable.direction, "inbound"));
-  const activeConversations = await db.select({ count: sql`count(*)` }).from(conversationsTable);
-  const assignedNumbers = await db.select({ count: sql`count(*)` }).from(phonesTable).where(sql`assigned_agent_id IS NOT NULL`);
-  const totalAgents = await db.select({ count: sql`count(*)` }).from(usersTable).where(eq(usersTable.role, "agent"));
-  const totalContacts = await db.select({ count: sql`count(*)` }).from(contactsTable);
-  const unreadConversations = await db.select({ count: sql`count(*)` }).from(conversationsTable).where(eq(conversationsTable.isRead, false));
+  const scope = await conversationScope(req.user);
+  const scopedConversationIds = db.select({ id: conversationsTable.id }).from(conversationsTable).where(scope);
+  const messageScope = scope ? inArray(messagesTable.conversationId, scopedConversationIds) : void 0;
+  const totalSmsSent = await db.select({ count: sql`count(*)` }).from(messagesTable).where(and(eq(messagesTable.direction, "outbound"), messageScope));
+  const totalSmsReceived = await db.select({ count: sql`count(*)` }).from(messagesTable).where(and(eq(messagesTable.direction, "inbound"), messageScope));
+  const activeConversations = await db.select({ count: sql`count(*)` }).from(conversationsTable).where(scope);
+  const unreadConversations = await db.select({ count: sql`count(*)` }).from(conversationsTable).where(and(eq(conversationsTable.isRead, false), scope));
+  let assignedNumbers;
+  let totalAgents;
+  if (isSuperAdmin(req.user)) {
+    assignedNumbers = Number((await db.select({ count: sql`count(*)` }).from(phonesTable).where(sql`assigned_agent_id IS NOT NULL`))[0].count);
+    totalAgents = Number((await db.select({ count: sql`count(*)` }).from(usersTable).where(eq(usersTable.role, "agent")))[0].count);
+  } else if (isTenantAdmin(req.user)) {
+    assignedNumbers = Number((await db.select({ count: sql`count(*)` }).from(phonesTable).where(and(eq(phonesTable.ownerAdminId, req.user.id), sql`assigned_agent_id IS NOT NULL`)))[0].count);
+    totalAgents = (await getManagedAgentIds(req.user)).length;
+  } else {
+    assignedNumbers = Number((await db.select({ count: sql`count(*)` }).from(phonesTable).where(eq(phonesTable.assignedAgentId, req.user.id)))[0].count);
+    totalAgents = 0;
+  }
+  const contactOwnerIds = await getScopedContactOwnerIds(req.user);
+  const totalContacts = await db.select({ count: sql`count(*)` }).from(contactsTable).where(contactOwnerIds === null ? void 0 : inArray(contactsTable.ownerAgentId, contactOwnerIds));
   res.json({
     totalSmsSent: Number(totalSmsSent[0].count),
     totalSmsReceived: Number(totalSmsReceived[0].count),
     activeConversations: Number(activeConversations[0].count),
-    assignedNumbers: Number(assignedNumbers[0].count),
-    totalAgents: Number(totalAgents[0].count),
+    assignedNumbers,
+    totalAgents,
     totalContacts: Number(totalContacts[0].count),
     unreadConversations: Number(unreadConversations[0].count)
   });
@@ -85167,8 +86041,15 @@ router15.get("/dashboard/agent-stats", requireAuth, async (req, res) => {
     date_trunc('week', now() at time zone '${TZ}') + interval '4 hours'
     - (case when (now() at time zone '${TZ}') < (date_trunc('week', now() at time zone '${TZ}') + interval '4 hours') then interval '7 days' else interval '0 day' end)
   ) at time zone '${TZ}'`;
-  const agents = await db.select().from(usersTable).where(eq(usersTable.role, "agent"));
-  const partsExpr = `case when wt.note like 'SMS %' then coalesce((substring(wt.note from '\\((\\d+) part'))::int, 1) else 0 end`;
+  let agents;
+  if (isSuperAdmin(req.user)) {
+    agents = await db.select().from(usersTable).where(eq(usersTable.role, "agent"));
+  } else if (isTenantAdmin(req.user)) {
+    agents = await db.select().from(usersTable).where(and(eq(usersTable.role, "agent"), eq(usersTable.parentAdminId, req.user.id)));
+  } else {
+    agents = await db.select().from(usersTable).where(eq(usersTable.id, req.user.id));
+  }
+  const partsExpr = `case when wt.note like 'SMS %' then coalesce((substring(wt.note from '\\\\((\\\\d+) part'))::int, 1) else 0 end`;
   const smsCounts = await db.execute(sql.raw(`
     with tx as (
       select
@@ -85234,6 +86115,14 @@ var dashboard_default = router15;
 
 // artifacts/api-server/src/routes/webhook.ts
 var import_express16 = __toESM(require_express2(), 1);
+
+// artifacts/api-server/src/lib/wallet.ts
+async function isUnlimitedWalletUser(userId) {
+  const [user] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  return user?.role === "super_admin";
+}
+
+// artifacts/api-server/src/routes/webhook.ts
 var router16 = (0, import_express16.Router)();
 router16.post("/webhook/telnyx", async (req, res) => {
   try {
@@ -85259,21 +86148,48 @@ router16.post("/webhook/telnyx", async (req, res) => {
         res.json({ received: true });
         return;
       }
-      let contact = (await db.select().from(contactsTable).where(eq(contactsTable.phone, from)).limit(1))[0];
-      if (!contact) {
-        [contact] = await db.insert(contactsTable).values({ phone: from }).returning();
-      }
-      let conv = (await db.select().from(conversationsTable).where(and(eq(conversationsTable.contactPhone, from), eq(conversationsTable.fromNumber, to))).limit(1))[0];
+      const [receivingPhone] = await db.select({
+        assignedAgentId: phonesTable.assignedAgentId,
+        ownerAdminId: phonesTable.ownerAdminId
+      }).from(phonesTable).where(eq(phonesTable.number, to)).limit(1);
+      const contactOwnerId = receivingPhone?.assignedAgentId ?? receivingPhone?.ownerAdminId ?? null;
+      const contact = await findOrCreateContactForOwner(from, contactOwnerId);
+      const conversationOwner = contactOwnerId === null ? isNull(conversationsTable.assignedAgentId) : eq(conversationsTable.assignedAgentId, contactOwnerId);
+      let conv = (await db.select().from(conversationsTable).where(and(
+        eq(conversationsTable.contactPhone, from),
+        eq(conversationsTable.fromNumber, to),
+        conversationOwner
+      )).limit(1))[0];
       if (!conv) {
-        [conv] = await db.insert(conversationsTable).values({
-          contactPhone: from,
-          contactId: contact.id,
-          fromNumber: to,
-          lastMessage: body,
-          lastMessageAt: /* @__PURE__ */ new Date(),
-          unreadCount: 1,
-          isRead: false
-        }).returning();
+        try {
+          [conv] = await db.insert(conversationsTable).values({
+            contactPhone: from,
+            contactId: contact.id,
+            fromNumber: to,
+            assignedAgentId: contactOwnerId,
+            lastMessage: body,
+            lastMessageAt: /* @__PURE__ */ new Date(),
+            unreadCount: 1,
+            isRead: false
+          }).returning();
+        } catch (err) {
+          if (err.code !== "23505") throw err;
+          const raceConditions = [
+            eq(conversationsTable.contactPhone, from),
+            contactOwnerId === null ? isNull(conversationsTable.assignedAgentId) : eq(conversationsTable.assignedAgentId, contactOwnerId)
+          ];
+          if (contactOwnerId === null) {
+            raceConditions.push(eq(conversationsTable.fromNumber, to));
+          }
+          [conv] = await db.select().from(conversationsTable).where(and(...raceConditions)).orderBy(desc(conversationsTable.lastMessageAt)).limit(1);
+          if (!conv) throw err;
+          await db.update(conversationsTable).set({
+            lastMessage: body,
+            lastMessageAt: /* @__PURE__ */ new Date(),
+            unreadCount: (conv.unreadCount || 0) + 1,
+            isRead: false
+          }).where(eq(conversationsTable.id, conv.id));
+        }
       } else {
         await db.update(conversationsTable).set({
           lastMessage: body,
@@ -85306,10 +86222,10 @@ router16.post("/webhook/telnyx", async (req, res) => {
         createdAt: msg.createdAt.toISOString()
       };
       await emitNewMessage(conv.id, formatted, conv.fromNumber);
-      const agentId = conv.assignedAgentId ?? contact.ownerAgentId ?? null;
+      const agentId = conv.assignedAgentId ?? contactOwnerId ?? contact.ownerAgentId ?? null;
       if (agentId) {
         const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, agentId)).limit(1);
-        if (wallet) {
+        if (wallet && !await isUnlimitedWalletUser(agentId)) {
           const parts = computeParts(body, payload?.parts);
           const mode = await getBillingMode();
           const cost = isMms ? mmsCost(mode) : smsCost(parts, mode, conv.fromNumber);
@@ -85352,19 +86268,33 @@ function toCsv(rows) {
   return lines.join("\n");
 }
 router17.get("/export/contacts", requireAuth, requireAdmin, async (req, res) => {
-  const contacts = await db.select().from(contactsTable);
+  const ownerIds = await getScopedContactOwnerIds(req.user);
+  const contacts = await db.select().from(contactsTable).where(ownerIds === null ? void 0 : inArray(contactsTable.ownerAgentId, ownerIds));
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=contacts.csv");
   res.send(toCsv(contacts));
 });
 router17.get("/export/messages", requireAuth, requireAdmin, async (req, res) => {
-  const messages = await db.select().from(messagesTable);
+  const scope = await conversationScope(req.user);
+  const messages = await db.select().from(messagesTable).where(
+    scope ? inArray(
+      messagesTable.conversationId,
+      db.select({ id: conversationsTable.id }).from(conversationsTable).where(scope)
+    ) : void 0
+  );
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=messages.csv");
   res.send(toCsv(messages));
 });
 router17.get("/export/wallet-transactions", requireAuth, requireAdmin, async (req, res) => {
-  const txns = await db.select().from(walletTransactionsTable);
+  const userIds = await getScopedUserIds(req.user);
+  let txns;
+  if (userIds === null) {
+    txns = await db.select().from(walletTransactionsTable);
+  } else {
+    const wallets = await db.select({ id: walletsTable.id }).from(walletsTable).where(inArray(walletsTable.userId, userIds));
+    txns = wallets.length ? await db.select().from(walletTransactionsTable).where(inArray(walletTransactionsTable.walletId, wallets.map((w) => w.id))) : [];
+  }
   res.setHeader("Content-Type", "text/csv");
   res.setHeader("Content-Disposition", "attachment; filename=wallet-transactions.csv");
   res.send(toCsv(txns));
@@ -85389,12 +86319,12 @@ function normalizeMode(v) {
   if (v === "high" || v === "profit") return "high";
   return null;
 }
-router18.get("/settings/billing-mode", requireAuth, requireAdmin, async (_req, res) => {
+router18.get("/settings/billing-mode", requireAuth, requireSuperAdmin, async (_req, res) => {
   const [s] = await db.select().from(settingsTable).where(eq(settingsTable.key, BILLING_MODE_KEY)).limit(1);
   const mode = normalizeMode(s?.value) ?? "high";
   res.json({ mode, ...rates() });
 });
-router18.post("/settings/billing-mode", requireAuth, requireAdmin, async (req, res) => {
+router18.post("/settings/billing-mode", requireAuth, requireSuperAdmin, async (req, res) => {
   const mode = normalizeMode(req.body?.mode);
   if (!mode) {
     res.status(400).json({ error: "mode must be 'high', 'low' or 'cost'" });
@@ -85435,6 +86365,11 @@ var routes_default = router19;
 
 // artifacts/api-server/src/app.ts
 var app = (0, import_express20.default)();
+app.set("trust proxy", 1);
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use(
   (0, import_pino_http.default)({
     logger,

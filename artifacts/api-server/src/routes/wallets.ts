@@ -104,13 +104,67 @@ router.post("/wallets/:userId/recharge", requireAuth, requireSuperAdmin, async (
   res.json(formatWallet(updated));
 });
 
-router.post("/wallets/:userId/deduct", requireAuth, requireSuperAdmin, async (req: AuthRequest, res) => {
+// Super Admin can directly deduct any non-Super-Admin wallet. Tenant Admins
+// can take funds back from their own agents; that amount is credited to the
+// admin's wallet (a reverse transfer), so money is never created/destroyed.
+router.post("/wallets/:userId/deduct", requireAuth, async (req: AuthRequest, res) => {
   const userId = parseInt(req.params.userId as string, 10);
   const target = await loadUser(userId);
   if (!target) { res.status(404).json({ error: "Wallet not found" }); return; }
   const { amount, note } = req.body;
   const amt = parseFloat(amount);
   if (isNaN(amt) || amt <= 0) { res.status(400).json({ error: "Invalid amount" }); return; }
+
+  if (isTenantAdmin(req.user!)) {
+    if (!(target.role === "agent" && target.parentAdminId === req.user!.id)) {
+      res.status(403).json({ error: "Admins can only deduct from their own agents" });
+      return;
+    }
+    const agentWallet = await loadWallet(userId);
+    const agentBalance = parseFloat(agentWallet.balance);
+    if (agentBalance < amt) {
+      res.status(400).json({ error: "Insufficient agent wallet balance" });
+      return;
+    }
+    const adminWallet = await loadWallet(req.user!.id);
+    const adminBalance = parseFloat(adminWallet.balance);
+    const agentAfter = agentBalance - amt;
+    const adminAfter = adminBalance + amt;
+
+    const result = await db.transaction(async (tx) => {
+      const [agent] = await tx.update(walletsTable)
+        .set({ balance: agentAfter.toFixed(4) })
+        .where(eq(walletsTable.id, agentWallet.id)).returning();
+      const [admin] = await tx.update(walletsTable)
+        .set({ balance: adminAfter.toFixed(4) })
+        .where(eq(walletsTable.id, adminWallet.id)).returning();
+      await tx.insert(walletTransactionsTable).values({
+        walletId: agentWallet.id, type: "deduction", amount: String(amt),
+        balanceBefore: agentWallet.balance, balanceAfter: agentAfter.toFixed(4),
+        note: note || `Deducted by ${req.user!.username}`, adminId: req.user!.id,
+      });
+      await tx.insert(walletTransactionsTable).values({
+        walletId: adminWallet.id, type: "transfer_in", amount: String(amt),
+        balanceBefore: adminWallet.balance, balanceAfter: adminAfter.toFixed(4),
+        note: note || `Withdrawn from ${target.username}`, adminId: req.user!.id,
+      });
+      return { agent, admin };
+    });
+
+    await logActivity(
+      req.user!.id,
+      "wallet_deduct",
+      `Withdrew $${amt} from agent ${userId} wallet to admin wallet`,
+    );
+    res.json(formatWallet(result.agent));
+    return;
+  }
+
+  if (!isSuperAdmin(req.user!)) {
+    res.status(403).json({ error: "Only admins can deduct wallet funds" });
+    return;
+  }
+
   const wallet = await loadWallet(userId);
   if (target.role === "super_admin") {
     res.json(formatWallet(wallet, true));

@@ -1,13 +1,18 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { conversationsTable, contactsTable, usersTable, phonesTable, messagesTable } from "@workspace/db";
-import { eq, desc, asc, and, inArray, or, gt, ilike } from "drizzle-orm";
+import { conversationsTable, contactsTable, usersTable, messagesTable } from "@workspace/db";
+import { eq, desc, asc, and, inArray, or, gt, ilike, sql } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
-import { findOrCreateContactForOwner } from "../lib/contact-list.js";
+import { findContactForOwner, findOrCreateContactForOwner } from "../lib/contact-list.js";
 import {
   canAccessContactRecord, canAccessConversation, conversationScope,
-  getScopedContactOwnerIds, isManager, isSuperAdmin, isTenantAdmin,
+  getScopedContactOwnerIds, isManager,
 } from "../lib/access.js";
+import {
+  findExistingConversation, resolveConversationTarget, type ConversationTarget,
+} from "../lib/conversation-target.js";
+import { assertChargeableWallet, sendConversationMessage } from "../lib/send-message.js";
+import { HttpError } from "../lib/http-error.js";
 
 const router = Router();
 
@@ -49,6 +54,35 @@ async function formatConversation(
   };
 }
 
+/** A not-yet-persisted chat. No conversation row exists until the first SMS. */
+async function formatDraftConversation(target: ConversationTarget) {
+  let assignedAgent = null;
+  if (target.conversationAssignee) {
+    const [agent] = await db.select().from(usersTable)
+      .where(eq(usersTable.id, target.conversationAssignee)).limit(1);
+    if (agent) assignedAgent = { id: agent.id, username: agent.username, name: agent.name, role: agent.role };
+  }
+  // Read-only lookup so the draft can show the existing contact's name. The
+  // contact itself is only created (if missing) when the first SMS is sent.
+  const contact = await findContactForOwner(target.contactPhone, target.contactOwnerId);
+  return {
+    id: null,
+    contactPhone: target.contactPhone,
+    contactName: contact?.name ?? null,
+    contactId: contact?.id ?? null,
+    assignedAgentId: target.conversationAssignee,
+    assignedAgent,
+    phoneNumberId: null,
+    fromNumber: target.resolvedFromNumber,
+    lastMessage: null,
+    lastMessageAt: null,
+    unreadCount: 0,
+    isRead: true,
+    isBlocked: false,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   const { filter, search } = req.query;
   const isAgent = req.user!.role === "agent";
@@ -57,6 +91,13 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   const conditions = [];
   const scope = await conversationScope(req.user!);
   if (scope) conditions.push(scope);
+
+  // A conversation is only a real chat once it has a message. This hides any
+  // legacy empty rows immediately, even before the cleanup job removes them.
+  conditions.push(sql`exists (
+    select 1 from messages
+    where messages.conversation_id = ${conversationsTable.id}
+  )`);
 
   if (filter === "unread") {
     conditions.push(eq(conversationsTable.isRead, false));
@@ -123,112 +164,100 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   })));
 });
 
+// Open a chat without creating anything. Returns an existing conversation if
+// one exists, otherwise a draft (id: null). The first SMS is what actually
+// persists the conversation via POST /conversations/start.
 router.post("/conversations", requireAuth, async (req: AuthRequest, res) => {
-  const { contactPhone, fromNumber } = req.body;
-  if (!contactPhone) { res.status(400).json({ error: "contactPhone required" }); return; }
-  if (!/^\+[1-9]\d{9,14}$/.test(contactPhone)) {
-    res.status(400).json({ error: `Invalid phone number "${contactPhone}". US/Canada: +1XXXXXXXXXX (11 digits). Pakistan: +92XXXXXXXXXX` });
-    return;
-  }
-
-  let resolvedFromNumber = fromNumber || null;
-  if (resolvedFromNumber) {
-    const [phone] = await db.select().from(phonesTable)
-      .where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
-    if (!phone) { res.status(400).json({ error: "Phone number not found" }); return; }
-    if (req.user!.role === "agent" && phone.assignedAgentId !== req.user!.id) {
-      res.status(403).json({ error: "You are not allowed to use this number." }); return;
-    }
-    if (isTenantAdmin(req.user!) && phone.ownerAdminId !== req.user!.id) {
-      res.status(403).json({ error: "You are not allowed to use this number." }); return;
-    }
-  } else if (req.user!.role === "agent") {
-    const agentPhone = await db.select().from(phonesTable)
-      .where(eq(phonesTable.assignedAgentId, req.user!.id)).limit(1);
-    if (agentPhone[0]) {
-      resolvedFromNumber = agentPhone[0].number;
-    } else {
-      res.status(400).json({ error: "You do not have a phone number assigned. Contact an admin." }); return;
-    }
-  } else if (isTenantAdmin(req.user!)) {
-    const adminPhone = await db.select().from(phonesTable)
-      .where(eq(phonesTable.ownerAdminId, req.user!.id)).limit(1);
-    if (adminPhone[0]) {
-      resolvedFromNumber = adminPhone[0].number;
-    } else {
-      res.status(400).json({ error: "No phone number is assigned to your admin account." }); return;
-    }
-  } else {
-    const anyPhone = await db.select().from(phonesTable).limit(1);
-    if (anyPhone[0]) resolvedFromNumber = anyPhone[0].number;
-  }
-
-  // Resolve the contact owner for this chat and the agent who should own the
-  // conversation/billing when the number is assigned to an agent.
-  let contactOwnerId: number | null = null;
-  let conversationAssignee = req.user!.id;
-  if (resolvedFromNumber) {
-    const [phoneRow] = await db.select({
-      assignedAgentId: phonesTable.assignedAgentId,
-      ownerAdminId: phonesTable.ownerAdminId,
-    }).from(phonesTable).where(eq(phonesTable.number, resolvedFromNumber)).limit(1);
-    if (phoneRow?.assignedAgentId) {
-      contactOwnerId = phoneRow.assignedAgentId;
-      conversationAssignee = phoneRow.assignedAgentId;
-    } else if (isTenantAdmin(req.user!)) {
-      contactOwnerId = req.user!.id;
-    } else if (isSuperAdmin(req.user!)) {
-      contactOwnerId = phoneRow?.ownerAdminId ?? null;
-      if (phoneRow?.ownerAdminId) conversationAssignee = phoneRow.ownerAdminId;
-    } else {
-      contactOwnerId = req.user!.id;
-    }
-  } else if (isTenantAdmin(req.user!)) {
-    contactOwnerId = req.user!.id;
-  } else if (req.user!.role === "agent") {
-    contactOwnerId = req.user!.id;
-  }
-
-  const contact = await findOrCreateContactForOwner(contactPhone, contactOwnerId);
-
-  // Reopen an existing customer chat in this user's scope rather than creating
-  // an empty duplicate. Another agent's conversation is never reused here, so
-  // every agent can independently talk to the same customer.
-  // Reopen only the conversation belonging to the user who will own this
-  // chat. Looking across the whole tenant (or, for Super Admin, the whole
-  // system) could open another admin's/agent's conversation by mistake.
-  const existingConditions = [
-    eq(conversationsTable.contactPhone, contactPhone),
-    eq(conversationsTable.assignedAgentId, conversationAssignee),
-  ];
-  const existingChats = await db.select().from(conversationsTable)
-    .where(and(...existingConditions))
-    .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.createdAt));
-  if (existingChats.length > 0) {
-    const preferred = existingChats.find(c => c.fromNumber === resolvedFromNumber) ?? existingChats[0];
-    res.json(await formatConversation(preferred, req.user!));
-    return;
-  }
-
   try {
-    const [conv] = await db.insert(conversationsTable).values({
-      contactPhone, contactId: contact.id, fromNumber: resolvedFromNumber,
-      assignedAgentId: conversationAssignee,
-    }).returning();
-    res.json(await formatConversation(conv, req.user!));
+    const target = await resolveConversationTarget(
+      req.user!, req.body?.contactPhone, req.body?.fromNumber,
+    );
+    const existing = await findExistingConversation(
+      target.contactPhone, target.conversationAssignee, target.resolvedFromNumber,
+    );
+    if (existing) {
+      res.json(await formatConversation(existing, req.user!));
+      return;
+    }
+    res.json(await formatDraftConversation(target));
   } catch (err) {
-    // A concurrent New Chat/Contact request may have created the same
-    // per-agent conversation first. Reuse it instead of showing an error or
-    // leaving a duplicate empty chat.
-    if ((err as { code?: string }).code === "23505") {
-      const [raced] = await db.select().from(conversationsTable)
-        .where(and(
-          eq(conversationsTable.contactPhone, contactPhone),
-          eq(conversationsTable.assignedAgentId, conversationAssignee),
-        ))
-        .orderBy(desc(conversationsTable.lastMessageAt), desc(conversationsTable.createdAt))
-        .limit(1);
-      if (raced) { res.json(await formatConversation(raced, req.user!)); return; }
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+});
+
+// Create a conversation and send its first message in one step. The
+// conversation row is only inserted after validation and immediately receives
+// the message, so abandoned/failed sends never leave a blank chat behind.
+router.post("/conversations/start", requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const { contactPhone, fromNumber, body } = req.body ?? {};
+    if (!body || !String(body).trim()) throw new HttpError(400, "body required");
+    const text = String(body);
+
+    const target = await resolveConversationTarget(req.user!, contactPhone, fromNumber);
+
+    // Reject an unfunded wallet BEFORE creating any conversation/contact rows.
+    await assertChargeableWallet(req.user!);
+
+    let conv = await findExistingConversation(
+      target.contactPhone, target.conversationAssignee, target.resolvedFromNumber,
+    );
+    let createdConversationId: number | null = null;
+
+    if (!conv) {
+      const contact = await findOrCreateContactForOwner(
+        target.contactPhone, target.contactOwnerId,
+      );
+      try {
+        [conv] = await db.insert(conversationsTable).values({
+          contactPhone: target.contactPhone,
+          contactId: contact.id,
+          fromNumber: target.resolvedFromNumber,
+          assignedAgentId: target.conversationAssignee,
+        }).returning();
+        createdConversationId = conv.id;
+      } catch (err) {
+        // A concurrent first message may have created the same per-user chat.
+        if ((err as { code?: string }).code !== "23505") throw err;
+        conv = await findExistingConversation(
+          target.contactPhone, target.conversationAssignee, target.resolvedFromNumber,
+        );
+        if (!conv) throw err;
+      }
+    }
+    if (!conv) throw new Error("Failed to resolve conversation");
+
+    try {
+      const message = await sendConversationMessage(req.user!, conv.id, text);
+      // Re-read so the response includes lastMessage/lastMessageAt written by
+      // the send, not the pre-send snapshot.
+      const [fresh] = await db.select().from(conversationsTable)
+        .where(eq(conversationsTable.id, conv.id)).limit(1);
+      res.status(201).json({
+        conversation: await formatConversation(fresh ?? conv, req.user!),
+        message,
+      });
+    } catch (err) {
+      // If this request created the chat and no message was written, roll it
+      // back so a failed first send never leaves a blank conversation.
+      if (createdConversationId !== null) {
+        const [msg] = await db.select({ id: messagesTable.id }).from(messagesTable)
+          .where(eq(messagesTable.conversationId, createdConversationId)).limit(1);
+        if (!msg) {
+          await db.delete(conversationsTable)
+            .where(eq(conversationsTable.id, createdConversationId));
+        }
+      }
+      throw err;
+    }
+  } catch (err) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
     }
     throw err;
   }

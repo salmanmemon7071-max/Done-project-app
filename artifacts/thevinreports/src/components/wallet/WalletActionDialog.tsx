@@ -5,7 +5,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { isSuperAdmin } from "@/lib/roles";
+import { isSuperAdmin, isTenantAdmin } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +45,7 @@ export default function WalletActionDialog({
 
   const self = user?.id === targetId;
   const superAdmin = isSuperAdmin(user?.role);
+  const tenantAdmin = isTenantAdmin(user?.role);
   const canMint = self && superAdmin;
   const unlimited = targetWallet?.unlimited ?? false;
   const pending = recharge.isPending || deduct.isPending || transfer.isPending;
@@ -110,7 +111,7 @@ export default function WalletActionDialog({
     <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>
-          {canMint ? "My Wallet" : superAdmin ? `Manage ${targetName}` : `Fund ${targetName}`}
+          {canMint ? "My Wallet" : superAdmin || tenantAdmin ? `Manage ${targetName}` : `Fund ${targetName}`}
         </DialogTitle>
       </DialogHeader>
       <div className="space-y-4 py-2">
@@ -135,6 +136,7 @@ export default function WalletActionDialog({
               {myWallet?.unlimited ? "Unlimited" : `$${myWallet?.balance?.toFixed(2) ?? "0.00"}`}
             </span>
             {superAdmin && <span className="block mt-1">Super Admin can also deduct funds directly from this wallet.</span>}
+            {tenantAdmin && <span className="block mt-1">Deducting returns the amount to your wallet.</span>}
           </div>
         )}
         {self && !canMint && (
@@ -162,7 +164,7 @@ export default function WalletActionDialog({
             <Button className="flex-1" onClick={handleTransfer} disabled={pending}>
               {pending ? "Processing..." : "Transfer from My Wallet"}
             </Button>
-            {superAdmin && (
+            {(superAdmin || tenantAdmin) && (
               <Button variant="destructive" className="flex-1" onClick={() => handleMint("deduct")} disabled={pending}>
                 - Deduct
               </Button>

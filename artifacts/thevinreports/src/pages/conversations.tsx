@@ -9,6 +9,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearch } from "wouter";
 import { getSocket } from "@/lib/socket";
 import { safeStorage } from "@/lib/safeStorage";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,17 @@ type ConvType = {
   lastMessage?: string | null; lastMessageAt?: string | null;
   unreadCount: number; isRead: boolean; contactId?: number | null;
   assignedAgentId?: number | null; fromNumber?: string | null;
+  assignedAgent?: { username: string; name?: string | null } | null;
+};
+
+// A new chat that has not been persisted yet. It becomes a real conversation
+// only when the first message is sent.
+type DraftType = {
+  contactPhone: string;
+  contactName?: string | null;
+  contactId?: number | null;
+  fromNumber?: string | null;
+  assignedAgentId?: number | null;
   assignedAgent?: { username: string; name?: string | null } | null;
 };
 
@@ -164,9 +176,13 @@ export default function ConversationsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const searchString = useSearch();
   const [filter, setFilter] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [openedConv, setOpenedConv] = useState<ConvType | null>(null);
+  const [draft, setDraft] = useState<DraftType | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
   const [messageText, setMessageText] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newFromNumber, setNewFromNumber] = useState("");
@@ -176,14 +192,22 @@ export default function ConversationsPage() {
   const [editNameValue, setEditNameValue] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const handledPhoneRef = useRef<string | null>(null);
 
   const { data: conversations, isLoading: convsLoading } = useListConversations({ filter, search: search || undefined });
   const { data: messages, isLoading: msgsLoading } = useGetMessages(selectedId ?? 0, {
     query: { enabled: !!selectedId, queryKey: getGetMessagesQueryKey(selectedId ?? 0) },
   });
 
-  const selectedConv = (conversations as ConvType[] | undefined)?.find(c => c.id === selectedId);
+  const selectedConv = (conversations as ConvType[] | undefined)?.find(c => c.id === selectedId)
+    ?? (openedConv?.id === selectedId ? openedConv : undefined);
   const contactId = selectedConv?.contactId ?? null;
+  const displayName = selectedConv?.contactName || selectedConv?.contactPhone
+    || draft?.contactName || draft?.contactPhone || "";
+  const activeContactPhone = selectedConv?.contactPhone ?? draft?.contactPhone ?? "";
+  const activeFromNumber = selectedConv?.fromNumber ?? draft?.fromNumber ?? null;
+  const activeAssignedAgent = selectedConv?.assignedAgent ?? draft?.assignedAgent ?? null;
+  const chatOpen = !!selectedId || !!draft;
 
   const { data: notes } = useListNotes(contactId ?? 0, {
     query: { enabled: !!contactId, queryKey: getListNotesQueryKey(contactId ?? 0) },
@@ -265,19 +289,112 @@ export default function ConversationsPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // Open an existing chat or a local draft. No DB row is created here; the
+  // conversation is persisted by the first message (POST /conversations/start).
+  async function openChatForPhone(phone: string, fromNumber?: string) {
+    try {
+      const token = safeStorage.getItem("auth_token");
+      const res = await fetch(`/api/conversations`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ contactPhone: phone, fromNumber: fromNumber || undefined }),
+      });
+      const conv = await res.json();
+      if (!res.ok) throw new Error(conv?.error || "Conversation open nahi hua");
+      if (conv.id != null) {
+        setDraft(null);
+        setOpenedConv(conv as ConvType);
+        setSelectedId(conv.id);
+        setFilter("all");
+        setSearch("");
+        queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      } else {
+        setSelectedId(null);
+        setOpenedConv(null);
+        setDraft({
+          contactPhone: conv.contactPhone,
+          contactName: conv.contactName,
+          contactId: conv.contactId,
+          fromNumber: conv.fromNumber,
+          assignedAgentId: conv.assignedAgentId,
+          assignedAgent: conv.assignedAgent,
+        });
+      }
+    } catch (err: unknown) {
+      const msg = (err as Error)?.message || "Conversation open nahi hua";
+      toast({ title: "Error", description: msg, variant: "destructive" });
+    }
+  }
+
+  // Contacts page links here with ?phone=... so it can open the chat/draft
+  // without creating an empty conversation first.
+  useEffect(() => {
+    const phone = new URLSearchParams(searchString).get("phone");
+    if (!phone) {
+      handledPhoneRef.current = null;
+      return;
+    }
+    if (handledPhoneRef.current === phone) return;
+    handledPhoneRef.current = phone;
+    void openChatForPhone(phone);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchString]);
+
   function handleSelectConv(id: number) {
     const socket = getSocket();
     if (selectedId) socket.emit("leave_conversation", selectedId);
     socket.emit("join_conversation", id);
+    setDraft(null);
+    setOpenedConv(null);
     setSelectedId(id);
     setShowNotes(false);
     setEditingName(false);
   }
 
   function handleSend() {
-    if (!messageText.trim() || !selectedId || sendMessage.isPending) return;
+    const text = messageText.trim();
+    if (!text || sendMessage.isPending || isStarting) return;
+
+    // First message of a new chat: create the conversation and send in one
+    // request. If it fails, no blank conversation is left behind.
+    if (!selectedId && draft) {
+      const currentDraft = draft;
+      setIsStarting(true);
+      (async () => {
+        try {
+          const token = safeStorage.getItem("auth_token");
+          const res = await fetch(`/api/conversations/start`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contactPhone: currentDraft.contactPhone,
+              fromNumber: currentDraft.fromNumber || undefined,
+              body: text,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "Failed to send message");
+          setMessageText("");
+          setDraft(null);
+          setOpenedConv(data.conversation as ConvType);
+          setSelectedId(data.conversation.id);
+          setFilter("all");
+          setSearch("");
+          queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(data.conversation.id) });
+          queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+        } catch (err: unknown) {
+          const msg = (err as Error)?.message || "Failed to send message";
+          toast({ title: "Error", description: msg, variant: "destructive" });
+        } finally {
+          setIsStarting(false);
+        }
+      })();
+      return;
+    }
+
+    if (!selectedId) return;
     sendMessage.mutate(
-      { conversationId: selectedId, data: { body: messageText.trim() } },
+      { conversationId: selectedId, data: { body: text } },
       {
         onSuccess: () => {
           setMessageText("");
@@ -324,24 +441,8 @@ export default function ConversationsPage() {
       });
       return;
     }
-    (async () => {
-      try {
-        const token = safeStorage.getItem("auth_token");
-        const res = await fetch(`/api/conversations`, {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ contactPhone: phone, fromNumber: newFromNumber || undefined }),
-        });
-        const conv = await res.json();
-        if (!res.ok) throw new Error(conv?.error || "Conversation create nahi hua");
-        setNewPhone("");
-        setSelectedId(conv.id);
-        queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-      } catch (err: unknown) {
-        const msg = (err as Error)?.message || "Conversation create nahi hua";
-        toast({ title: "Error", description: msg, variant: "destructive" });
-      }
-    })();
+    setNewPhone("");
+    void openChatForPhone(phone, newFromNumber || undefined);
   }
 
   function handleDeleteConversation() {
@@ -352,6 +453,8 @@ export default function ConversationsPage() {
       {
         onSuccess: () => {
           setSelectedId(null);
+          setOpenedConv(null);
+          setDraft(null);
           queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey() });
           toast({ title: "Deleted", description: "Conversation delete ho gayi." });
         },
@@ -405,15 +508,13 @@ export default function ConversationsPage() {
     return c.contactPhone.includes(s) || (c.contactName || "").toLowerCase().includes(s);
   });
 
-  const displayName = selectedConv?.contactName || selectedConv?.contactPhone || "";
-
   return (
     <div className="flex h-full overflow-hidden">
       {/* ── Conversation list ── */}
       <div className={cn(
         "flex-shrink-0 flex flex-col border-r border-border bg-card",
         "w-72",
-        selectedId ? "hidden md:flex" : "flex w-full md:w-72"
+        chatOpen ? "hidden md:flex" : "flex w-full md:w-72"
       )}>
         {/* Search */}
         <div className="p-2 border-b border-border">
@@ -501,7 +602,7 @@ export default function ConversationsPage() {
       </div>
 
       {/* ── Right panel ── */}
-      {!selectedId ? (
+      {!chatOpen ? (
         <div className="flex-1 hidden md:flex flex-col items-center justify-center text-muted-foreground">
           <MessageSquare className="w-16 h-16 mb-4 opacity-20" />
           <p className="text-base font-medium">Select a conversation</p>
@@ -513,7 +614,7 @@ export default function ConversationsPage() {
           <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-card flex-shrink-0">
             <button
               className="md:hidden flex-shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={() => setSelectedId(null)}
+              onClick={() => { setSelectedId(null); setOpenedConv(null); setDraft(null); }}
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -555,26 +656,28 @@ export default function ConversationsPage() {
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground truncate">{selectedConv?.contactPhone}</p>
+                  <p className="text-xs text-muted-foreground truncate">{activeContactPhone}</p>
                 </>
               )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              {selectedConv?.assignedAgent && (
+              {activeAssignedAgent && (
                 <span className="text-xs text-primary hidden sm:block">
-                  @{selectedConv.assignedAgent.name || selectedConv.assignedAgent.username}
+                  @{activeAssignedAgent.name || activeAssignedAgent.username}
                 </span>
               )}
-              <Button
-                size="sm"
-                variant={showNotes ? "default" : "outline"}
-                className="h-7 gap-1.5 text-xs"
-                onClick={() => setShowNotes(!showNotes)}
-              >
-                <StickyNote className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Notes</span>
-              </Button>
-              {manager && (
+              {contactId && (
+                <Button
+                  size="sm"
+                  variant={showNotes ? "default" : "outline"}
+                  className="h-7 gap-1.5 text-xs"
+                  onClick={() => setShowNotes(!showNotes)}
+                >
+                  <StickyNote className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Notes</span>
+                </Button>
+              )}
+              {manager && selectedId && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -639,7 +742,7 @@ export default function ConversationsPage() {
                   />
                   <Button
                     onClick={handleSend}
-                    disabled={!messageText.trim() || sendMessage.isPending || !!isOwnedByOther}
+                    disabled={!messageText.trim() || sendMessage.isPending || isStarting || !!isOwnedByOther}
                     size="icon"
                     className="h-10 w-10 flex-shrink-0"
                   >
@@ -650,7 +753,7 @@ export default function ConversationsPage() {
                   <span className="text-xs text-muted-foreground">Bhej rahe hain is number se:</span>
                   <span className="flex items-center gap-1 text-xs font-mono text-primary border border-primary/40 rounded px-2 py-0.5">
                     <Phone className="w-3 h-3" />
-                    {selectedConv?.fromNumber || "—"}
+                    {activeFromNumber || "—"}
                   </span>
                   <span className="text-xs text-muted-foreground">· Shift+Enter = nai line</span>
                 </div>
