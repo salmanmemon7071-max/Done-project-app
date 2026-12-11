@@ -13,72 +13,74 @@ import { Wallet, ArrowDown, ArrowUp, Send } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import WalletActionDialog from "@/components/wallet/WalletActionDialog";
 
-function MyWalletView({ userId, canTopUp, onTopUp }: { userId: number; canTopUp: boolean; onTopUp: () => void }) {
-  const { user } = useAuth();
-  const manager = isSuperAdmin(user?.role) || isTenantAdmin(user?.role);
+function WalletBalanceCard({ userId, canTopUp, onTopUp }: { userId: number; canTopUp: boolean; onTopUp: () => void }) {
   const { data: wallet } = useGetWallet(userId, { query: { queryKey: getGetWalletQueryKey(userId) } });
-  const { data: transactions, isLoading } = useGetWalletTransactions(userId, {
-    query: { queryKey: getGetWalletTransactionsQueryKey(userId) },
-  });
   const balance = wallet?.balance ?? 0;
   const unlimited = wallet?.unlimited ?? false;
   const low = !unlimited && balance <= 2;
   const zero = !unlimited && balance <= 0;
 
+  return (
+    <div className="flex items-center gap-4 p-6 rounded-2xl border border-border bg-card">
+      <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center">
+        <Wallet className="w-7 h-7 text-primary" />
+      </div>
+      <div className="flex-1">
+        <p className="text-xs text-muted-foreground">My Wallet Balance</p>
+        <p className={`text-3xl font-bold ${unlimited ? "text-primary" : zero ? "text-destructive" : low ? "text-orange-500" : "text-foreground"}`}>
+          {unlimited ? "Unlimited" : `$${balance.toFixed(2)}`}
+        </p>
+        {unlimited && <p className="text-xs text-muted-foreground mt-0.5">No balance limit or deductions</p>}
+        {low && !zero && <p className="text-xs text-orange-500 mt-0.5">Low balance</p>}
+        {zero && <p className="text-xs text-destructive mt-0.5">Balance empty</p>}
+      </div>
+      {canTopUp && !unlimited && <Button size="sm" onClick={onTopUp}>Add / Deduct Funds</Button>}
+    </div>
+  );
+}
+
+function WalletHistory({ userId }: { userId: number }) {
+  const { user } = useAuth();
+  const manager = isSuperAdmin(user?.role) || isTenantAdmin(user?.role);
+  const { data: transactions, isLoading } = useGetWalletTransactions(userId, {
+    query: { queryKey: getGetWalletTransactionsQueryKey(userId) },
+  });
   const history = transactions ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4 p-6 rounded-2xl border border-border bg-card">
-        <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center">
-          <Wallet className="w-7 h-7 text-primary" />
-        </div>
-        <div className="flex-1">
-          <p className="text-xs text-muted-foreground">My Wallet Balance</p>
-          <p className={`text-3xl font-bold ${unlimited ? "text-primary" : zero ? "text-destructive" : low ? "text-orange-500" : "text-foreground"}`}>
-            {unlimited ? "Unlimited" : `$${balance.toFixed(2)}`}
-          </p>
-          {unlimited && <p className="text-xs text-muted-foreground mt-0.5">No balance limit or deductions</p>}
-          {low && !zero && <p className="text-xs text-orange-500 mt-0.5">Low balance</p>}
-          {zero && <p className="text-xs text-destructive mt-0.5">Balance empty</p>}
-        </div>
-        {canTopUp && !unlimited && <Button size="sm" onClick={onTopUp}>Add / Deduct Funds</Button>}
-      </div>
-
-      <div>
-        <h2 className="text-sm font-semibold mb-3">
-          {manager ? "Recent Transactions" : "Wallet History"}
-        </h2>
-        {isLoading ? (
-          <div className="space-y-2">{Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
-        ) : (
-          <div className="space-y-1.5">
-            {history.map(t => {
-              const credit = t.type === "recharge" || t.type === "transfer_in";
-              return (
-                <div key={t.id} className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border bg-card">
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center ${credit ? "bg-green-500/20" : "bg-red-500/20"}`}>
-                    {credit ? <ArrowDown className="w-3 h-3 text-green-500" /> : <ArrowUp className="w-3 h-3 text-red-500" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium capitalize">{t.type.replace(/_/g, " ")}</p>
-                    {t.note && <p className="text-xs text-muted-foreground truncate">{t.note}</p>}
-                  </div>
-                  <div className="text-right">
-                    <p className={`text-sm font-medium ${credit ? "text-green-500" : "text-red-500"}`}>
-                      {credit ? "+" : "-"}${Number(t.amount).toFixed(2)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(t.createdAt), { addSuffix: true })}</p>
-                  </div>
+    <div>
+      <h2 className="text-sm font-semibold mb-3">
+        {manager ? "Recent Transactions" : "Wallet History"}
+      </h2>
+      {isLoading ? (
+        <div className="space-y-2">{Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
+      ) : (
+        <div className="space-y-1.5">
+          {history.map(t => {
+            const credit = t.type === "recharge" || t.type === "transfer_in";
+            return (
+              <div key={t.id} className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border bg-card">
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center ${credit ? "bg-green-500/20" : "bg-red-500/20"}`}>
+                  {credit ? <ArrowDown className="w-3 h-3 text-green-500" /> : <ArrowUp className="w-3 h-3 text-red-500" />}
                 </div>
-              );
-            })}
-            {history.length === 0 && (
-              <div className="text-center py-10 text-muted-foreground"><p className="text-sm">No transactions yet</p></div>
-            )}
-          </div>
-        )}
-      </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium capitalize">{t.type.replace(/_/g, " ")}</p>
+                  {t.note && <p className="text-xs text-muted-foreground truncate">{t.note}</p>}
+                </div>
+                <div className="text-right">
+                  <p className={`text-sm font-medium ${credit ? "text-green-500" : "text-red-500"}`}>
+                    {credit ? "+" : "-"}${Number(t.amount).toFixed(2)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(t.createdAt), { addSuffix: true })}</p>
+                </div>
+              </div>
+            );
+          })}
+          {history.length === 0 && (
+            <div className="text-center py-10 text-muted-foreground"><p className="text-sm">No transactions yet</p></div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -135,7 +137,7 @@ export default function WalletsPage() {
           </p>
         </div>
 
-        <MyWalletView userId={user.id} canTopUp={superAdmin} onTopUp={() => setDialogUser({ id: user.id, name: user.username })} />
+        <WalletBalanceCard userId={user.id} canTopUp={superAdmin} onTopUp={() => setDialogUser({ id: user.id, name: user.username })} />
 
         {superAdmin && (
           <div>
@@ -164,6 +166,8 @@ export default function WalletsPage() {
             </div>
           </div>
         )}
+
+        <WalletHistory userId={user.id} />
       </div>
 
       <Dialog open={!!dialogUser} onOpenChange={v => !v && setDialogUser(null)}>
