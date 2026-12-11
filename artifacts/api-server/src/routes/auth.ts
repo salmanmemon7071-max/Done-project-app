@@ -54,16 +54,7 @@ router.post("/auth/login", async (req, res) => {
     });
   } catch (error) {
     console.error("Login failed", error);
-    const diagnostic = req.get("x-auth-diagnostic") === "diag-7f3a9c2e-20261211"
-      ? {
-          name: error instanceof Error ? error.name : "Error",
-          message: error instanceof Error ? error.message : String(error),
-          code: typeof error === "object" && error && "code" in error
-            ? String((error as { code: unknown }).code)
-            : undefined,
-        }
-      : undefined;
-    res.status(500).json({ error: "Authentication service unavailable", diagnostic });
+    res.status(500).json({ error: "Authentication service unavailable" });
   }
 });
 
